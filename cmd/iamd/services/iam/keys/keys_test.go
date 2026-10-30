@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/twitchtv/twirp"
@@ -265,6 +266,163 @@ func TestServer_DisableKey(t *testing.T) {
 				}
 			} else if code := twirpCode(err); code != tt.wantCode {
 				t.Fatalf("code = %s, want %s (err = %v)", code, tt.wantCode, err)
+			}
+		})
+	}
+}
+
+func TestServer_DisableKeys(t *testing.T) {
+	cases := []struct {
+		name     string
+		setup    func(t *testing.T, d *models.DAO) (ctx context.Context, req *iamv1.DisableKeysReq, wantDisabled, wantNotFound []string)
+		wantCode twirp.ErrorCode
+	}{
+		{
+			name: "owner mass-disables own keys, unknown key reported",
+			setup: func(t *testing.T, d *models.DAO) (context.Context, *iamv1.DisableKeysReq, []string, []string) {
+				u := mustCreateUser(t, d, "owner")
+				k1 := mustCreateKey(t, d, u)
+				k2 := mustCreateKey(t, d, u)
+				return ctxWithCaller(u), &iamv1.DisableKeysReq{
+					KeyIds: []string{k1.AccessKeyID, k2.AccessKeyID, "AKIDNOPE"},
+					Reason: "test",
+				}, []string{k1.AccessKeyID, k2.AccessKeyID}, []string{"AKIDNOPE"}
+			},
+		},
+		{
+			name: "non-admin only disables own keys",
+			setup: func(t *testing.T, d *models.DAO) (context.Context, *iamv1.DisableKeysReq, []string, []string) {
+				owner := mustCreateUser(t, d, "owner")
+				kOwner := mustCreateKey(t, d, owner)
+				other := mustCreateUser(t, d, "other")
+				kOther := mustCreateKey(t, d, other)
+				return ctxWithCaller(other), &iamv1.DisableKeysReq{
+					KeyIds: []string{kOther.AccessKeyID, kOwner.AccessKeyID},
+					Reason: "test",
+				}, []string{kOther.AccessKeyID}, []string{kOwner.AccessKeyID}
+			},
+		},
+		{
+			name: "admin disables keys across users",
+			setup: func(t *testing.T, d *models.DAO) (context.Context, *iamv1.DisableKeysReq, []string, []string) {
+				u1 := mustCreateUser(t, d, "u1")
+				k1 := mustCreateKey(t, d, u1)
+				u2 := mustCreateUser(t, d, "u2")
+				k2 := mustCreateKey(t, d, u2)
+				a := mustCreateUser(t, d, "admin")
+				mustMakeAdmin(t, d, a)
+				return ctxWithCaller(a), &iamv1.DisableKeysReq{
+					KeyIds: []string{k1.AccessKeyID, k2.AccessKeyID},
+					Reason: "test",
+				}, []string{k1.AccessKeyID, k2.AccessKeyID}, nil
+			},
+		},
+		{
+			name: "admin scoped by user_id only disables that user's keys",
+			setup: func(t *testing.T, d *models.DAO) (context.Context, *iamv1.DisableKeysReq, []string, []string) {
+				owner := mustCreateUser(t, d, "owner")
+				kOwner := mustCreateKey(t, d, owner)
+				other := mustCreateUser(t, d, "other")
+				kOther := mustCreateKey(t, d, other)
+				a := mustCreateUser(t, d, "admin")
+				mustMakeAdmin(t, d, a)
+				return ctxWithCaller(a), &iamv1.DisableKeysReq{
+					KeyIds: []string{kOwner.AccessKeyID, kOther.AccessKeyID},
+					Reason: "test",
+					UserId: owner.UUID,
+				}, []string{kOwner.AccessKeyID}, []string{kOther.AccessKeyID}
+			},
+		},
+		{
+			name: "duplicate key ids are disabled once",
+			setup: func(t *testing.T, d *models.DAO) (context.Context, *iamv1.DisableKeysReq, []string, []string) {
+				u := mustCreateUser(t, d, "owner")
+				k := mustCreateKey(t, d, u)
+				return ctxWithCaller(u), &iamv1.DisableKeysReq{
+					KeyIds: []string{k.AccessKeyID, k.AccessKeyID},
+					Reason: "test",
+				}, []string{k.AccessKeyID}, nil
+			},
+		},
+		{
+			name: "already-disabled key is not found",
+			setup: func(t *testing.T, d *models.DAO) (context.Context, *iamv1.DisableKeysReq, []string, []string) {
+				u := mustCreateUser(t, d, "owner")
+				k := mustCreateKey(t, d, u)
+				if err := d.DisableKey(context.Background(), k.AccessKeyID, "first", ""); err != nil {
+					t.Fatalf("pre-disable: %v", err)
+				}
+				return ctxWithCaller(u), &iamv1.DisableKeysReq{
+					KeyIds: []string{k.AccessKeyID},
+					Reason: "test",
+				}, nil, []string{k.AccessKeyID}
+			},
+		},
+		{
+			name: "empty key_ids is invalid argument",
+			setup: func(t *testing.T, d *models.DAO) (context.Context, *iamv1.DisableKeysReq, []string, []string) {
+				a := mustCreateUser(t, d, "admin")
+				mustMakeAdmin(t, d, a)
+				return ctxWithCaller(a), &iamv1.DisableKeysReq{KeyIds: nil, Reason: "test"}, nil, nil
+			},
+			wantCode: twirp.InvalidArgument,
+		},
+		{
+			name: "missing reason is invalid argument",
+			setup: func(t *testing.T, d *models.DAO) (context.Context, *iamv1.DisableKeysReq, []string, []string) {
+				u := mustCreateUser(t, d, "owner")
+				k := mustCreateKey(t, d, u)
+				return ctxWithCaller(u), &iamv1.DisableKeysReq{KeyIds: []string{k.AccessKeyID}}, nil, nil
+			},
+			wantCode: twirp.InvalidArgument,
+		},
+		{
+			name: "no caller is unauthenticated",
+			setup: func(t *testing.T, d *models.DAO) (context.Context, *iamv1.DisableKeysReq, []string, []string) {
+				u := mustCreateUser(t, d, "owner")
+				k := mustCreateKey(t, d, u)
+				return context.Background(), &iamv1.DisableKeysReq{
+					KeyIds: []string{k.AccessKeyID},
+					Reason: "test",
+				}, nil, nil
+			},
+			wantCode: twirp.Unauthenticated,
+		},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			s, d := newTestServer(t)
+			ctx, req, wantDisabled, wantNotFound := tt.setup(t, d)
+
+			resp, err := s.DisableKeys(ctx, req)
+			if tt.wantCode != "" {
+				if code := twirpCode(err); code != tt.wantCode {
+					t.Fatalf("code = %s, want %s (err = %v)", code, tt.wantCode, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("DisableKeys: %v", err)
+			}
+			if !slices.Equal(resp.GetDisabled(), wantDisabled) {
+				t.Errorf("disabled = %v, want %v", resp.GetDisabled(), wantDisabled)
+			}
+			if !slices.Equal(resp.GetNotFound(), wantNotFound) {
+				t.Errorf("not_found = %v, want %v", resp.GetNotFound(), wantNotFound)
+			}
+			// Revocation must take effect on the auth path and record the reason.
+			for _, keyID := range wantDisabled {
+				if _, err := d.SecretFor(context.Background(), keyID); err == nil {
+					t.Errorf("SecretFor(%s): want error after disable, got nil", keyID)
+				}
+				k, err := d.GetKeyWithUser(context.Background(), keyID)
+				if err != nil {
+					t.Fatalf("GetKeyWithUser(%s): %v", keyID, err)
+				}
+				if k.DisableReason == nil || *k.DisableReason != req.GetReason() {
+					t.Errorf("disable_reason = %v, want %q", k.DisableReason, req.GetReason())
+				}
 			}
 		})
 	}

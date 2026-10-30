@@ -311,6 +311,121 @@ func (*DisableKeyResp) Descriptor() ([]byte, []int) {
 	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{4}
 }
 
+type DisableKeysReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	KeyIds        []string               `protobuf:"bytes,1,rep,name=key_ids,json=keyIds,proto3" json:"key_ids,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	UserId        string                 `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // optional, if set target disable for a given user
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DisableKeysReq) Reset() {
+	*x = DisableKeysReq{}
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DisableKeysReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DisableKeysReq) ProtoMessage() {}
+
+func (x *DisableKeysReq) ProtoReflect() protoreflect.Message {
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DisableKeysReq.ProtoReflect.Descriptor instead.
+func (*DisableKeysReq) Descriptor() ([]byte, []int) {
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *DisableKeysReq) GetKeyIds() []string {
+	if x != nil {
+		return x.KeyIds
+	}
+	return nil
+}
+
+func (x *DisableKeysReq) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *DisableKeysReq) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// DisableKeysResp reports the outcome per key id: disabled lists the key ids
+// that were revoked; not_found lists the key ids that were not (unknown,
+// already disabled, or owned by another user than the request was scoped to).
+type DisableKeysResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Disabled      []string               `protobuf:"bytes,1,rep,name=disabled,proto3" json:"disabled,omitempty"`
+	NotFound      []string               `protobuf:"bytes,2,rep,name=not_found,json=notFound,proto3" json:"not_found,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DisableKeysResp) Reset() {
+	*x = DisableKeysResp{}
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DisableKeysResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DisableKeysResp) ProtoMessage() {}
+
+func (x *DisableKeysResp) ProtoReflect() protoreflect.Message {
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DisableKeysResp.ProtoReflect.Descriptor instead.
+func (*DisableKeysResp) Descriptor() ([]byte, []int) {
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DisableKeysResp) GetDisabled() []string {
+	if x != nil {
+		return x.Disabled
+	}
+	return nil
+}
+
+func (x *DisableKeysResp) GetNotFound() []string {
+	if x != nil {
+		return x.NotFound
+	}
+	return nil
+}
+
 type ListKeysReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Count         int32                  `protobuf:"varint,1,opt,name=count,proto3" json:"count,omitempty"`
@@ -322,7 +437,7 @@ type ListKeysReq struct {
 
 func (x *ListKeysReq) Reset() {
 	*x = ListKeysReq{}
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[5]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -334,7 +449,7 @@ func (x *ListKeysReq) String() string {
 func (*ListKeysReq) ProtoMessage() {}
 
 func (x *ListKeysReq) ProtoReflect() protoreflect.Message {
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[5]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -347,7 +462,7 @@ func (x *ListKeysReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKeysReq.ProtoReflect.Descriptor instead.
 func (*ListKeysReq) Descriptor() ([]byte, []int) {
-	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{5}
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListKeysReq) GetCount() int32 {
@@ -380,7 +495,7 @@ type ListKeysResp struct {
 
 func (x *ListKeysResp) Reset() {
 	*x = ListKeysResp{}
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[6]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -392,7 +507,7 @@ func (x *ListKeysResp) String() string {
 func (*ListKeysResp) ProtoMessage() {}
 
 func (x *ListKeysResp) ProtoReflect() protoreflect.Message {
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[6]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -405,7 +520,7 @@ func (x *ListKeysResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKeysResp.ProtoReflect.Descriptor instead.
 func (*ListKeysResp) Descriptor() ([]byte, []int) {
-	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{6}
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListKeysResp) GetKeys() []*Key {
@@ -435,7 +550,7 @@ type User struct {
 
 func (x *User) Reset() {
 	*x = User{}
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[7]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -447,7 +562,7 @@ func (x *User) String() string {
 func (*User) ProtoMessage() {}
 
 func (x *User) ProtoReflect() protoreflect.Message {
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[7]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -460,7 +575,7 @@ func (x *User) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use User.ProtoReflect.Descriptor instead.
 func (*User) Descriptor() ([]byte, []int) {
-	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{7}
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *User) GetId() string {
@@ -521,7 +636,7 @@ type CreateUserReq struct {
 
 func (x *CreateUserReq) Reset() {
 	*x = CreateUserReq{}
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[8]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -533,7 +648,7 @@ func (x *CreateUserReq) String() string {
 func (*CreateUserReq) ProtoMessage() {}
 
 func (x *CreateUserReq) ProtoReflect() protoreflect.Message {
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[8]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -546,7 +661,7 @@ func (x *CreateUserReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUserReq.ProtoReflect.Descriptor instead.
 func (*CreateUserReq) Descriptor() ([]byte, []int) {
-	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{8}
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CreateUserReq) GetName() string {
@@ -567,7 +682,7 @@ type CreateUserResp struct {
 
 func (x *CreateUserResp) Reset() {
 	*x = CreateUserResp{}
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[9]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -579,7 +694,7 @@ func (x *CreateUserResp) String() string {
 func (*CreateUserResp) ProtoMessage() {}
 
 func (x *CreateUserResp) ProtoReflect() protoreflect.Message {
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[9]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -592,7 +707,7 @@ func (x *CreateUserResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUserResp.ProtoReflect.Descriptor instead.
 func (*CreateUserResp) Descriptor() ([]byte, []int) {
-	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{9}
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *CreateUserResp) GetUser() *User {
@@ -626,7 +741,7 @@ type DisableUserReq struct {
 
 func (x *DisableUserReq) Reset() {
 	*x = DisableUserReq{}
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[10]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -638,7 +753,7 @@ func (x *DisableUserReq) String() string {
 func (*DisableUserReq) ProtoMessage() {}
 
 func (x *DisableUserReq) ProtoReflect() protoreflect.Message {
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[10]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -651,7 +766,7 @@ func (x *DisableUserReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableUserReq.ProtoReflect.Descriptor instead.
 func (*DisableUserReq) Descriptor() ([]byte, []int) {
-	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{10}
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DisableUserReq) GetId() string {
@@ -676,7 +791,7 @@ type DisableUserResp struct {
 
 func (x *DisableUserResp) Reset() {
 	*x = DisableUserResp{}
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[11]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -688,7 +803,7 @@ func (x *DisableUserResp) String() string {
 func (*DisableUserResp) ProtoMessage() {}
 
 func (x *DisableUserResp) ProtoReflect() protoreflect.Message {
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[11]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -701,7 +816,7 @@ func (x *DisableUserResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableUserResp.ProtoReflect.Descriptor instead.
 func (*DisableUserResp) Descriptor() ([]byte, []int) {
-	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{11}
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{13}
 }
 
 type ListUsersReq struct {
@@ -714,7 +829,7 @@ type ListUsersReq struct {
 
 func (x *ListUsersReq) Reset() {
 	*x = ListUsersReq{}
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[12]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -726,7 +841,7 @@ func (x *ListUsersReq) String() string {
 func (*ListUsersReq) ProtoMessage() {}
 
 func (x *ListUsersReq) ProtoReflect() protoreflect.Message {
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[12]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -739,7 +854,7 @@ func (x *ListUsersReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersReq.ProtoReflect.Descriptor instead.
 func (*ListUsersReq) Descriptor() ([]byte, []int) {
-	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{12}
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListUsersReq) GetCount() int32 {
@@ -765,7 +880,7 @@ type ListUsersResp struct {
 
 func (x *ListUsersResp) Reset() {
 	*x = ListUsersResp{}
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[13]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -777,7 +892,7 @@ func (x *ListUsersResp) String() string {
 func (*ListUsersResp) ProtoMessage() {}
 
 func (x *ListUsersResp) ProtoReflect() protoreflect.Message {
-	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[13]
+	mi := &file_within_website_x_iam_v1_iam_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -790,7 +905,7 @@ func (x *ListUsersResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersResp.ProtoReflect.Descriptor instead.
 func (*ListUsersResp) Descriptor() ([]byte, []int) {
-	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{13}
+	return file_within_website_x_iam_v1_iam_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListUsersResp) GetUsers() []*User {
@@ -825,7 +940,14 @@ const file_within_website_x_iam_v1_iam_proto_rawDesc = "" +
 	"\x06key_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05keyId\x12\x1e\n" +
 	"\x06reason\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x06reason\x12\x17\n" +
 	"\auser_id\x18\x03 \x01(\tR\x06userId\"\x10\n" +
-	"\x0eDisableKeyResp\"`\n" +
+	"\x0eDisableKeyResp\"l\n" +
+	"\x0eDisableKeysReq\x12!\n" +
+	"\akey_ids\x18\x01 \x03(\tB\b\xbaH\x05\x92\x01\x02\b\x01R\x06keyIds\x12\x1e\n" +
+	"\x06reason\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x06reason\x12\x17\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\"J\n" +
+	"\x0fDisableKeysResp\x12\x1a\n" +
+	"\bdisabled\x18\x01 \x03(\tR\bdisabled\x12\x1b\n" +
+	"\tnot_found\x18\x02 \x03(\tR\bnotFound\"`\n" +
 	"\vListKeysReq\x12\x1c\n" +
 	"\x05count\x18\x01 \x01(\x05B\x06\xbaH\x03\xc8\x01\x01R\x05count\x12\x1a\n" +
 	"\x04page\x18\x02 \x01(\x05B\x06\xbaH\x03\xc8\x01\x01R\x04page\x12\x17\n" +
@@ -858,12 +980,13 @@ const file_within_website_x_iam_v1_iam_proto_rawDesc = "" +
 	"\x04page\x18\x02 \x01(\x05B\n" +
 	"\xbaH\a\xc8\x01\x01\x1a\x02 \x00R\x04page\"D\n" +
 	"\rListUsersResp\x123\n" +
-	"\x05users\x18\x01 \x03(\v2\x1d.within.website.x.iam.v1.UserR\x05users2\xa0\x02\n" +
+	"\x05users\x18\x01 \x03(\v2\x1d.within.website.x.iam.v1.UserR\x05users2\x82\x03\n" +
 	"\n" +
 	"KeyService\x12Z\n" +
 	"\tCreateKey\x12%.within.website.x.iam.v1.CreateKeyReq\x1a&.within.website.x.iam.v1.CreateKeyResp\x12]\n" +
 	"\n" +
-	"DisableKey\x12&.within.website.x.iam.v1.DisableKeyReq\x1a'.within.website.x.iam.v1.DisableKeyResp\x12W\n" +
+	"DisableKey\x12&.within.website.x.iam.v1.DisableKeyReq\x1a'.within.website.x.iam.v1.DisableKeyResp\x12`\n" +
+	"\vDisableKeys\x12'.within.website.x.iam.v1.DisableKeysReq\x1a(.within.website.x.iam.v1.DisableKeysResp\x12W\n" +
 	"\bListKeys\x12$.within.website.x.iam.v1.ListKeysReq\x1a%.within.website.x.iam.v1.ListKeysResp2\xaa\x02\n" +
 	"\vUserService\x12]\n" +
 	"\n" +
@@ -884,49 +1007,53 @@ func file_within_website_x_iam_v1_iam_proto_rawDescGZIP() []byte {
 	return file_within_website_x_iam_v1_iam_proto_rawDescData
 }
 
-var file_within_website_x_iam_v1_iam_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_within_website_x_iam_v1_iam_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_within_website_x_iam_v1_iam_proto_goTypes = []any{
 	(*Key)(nil),                   // 0: within.website.x.iam.v1.Key
 	(*CreateKeyReq)(nil),          // 1: within.website.x.iam.v1.CreateKeyReq
 	(*CreateKeyResp)(nil),         // 2: within.website.x.iam.v1.CreateKeyResp
 	(*DisableKeyReq)(nil),         // 3: within.website.x.iam.v1.DisableKeyReq
 	(*DisableKeyResp)(nil),        // 4: within.website.x.iam.v1.DisableKeyResp
-	(*ListKeysReq)(nil),           // 5: within.website.x.iam.v1.ListKeysReq
-	(*ListKeysResp)(nil),          // 6: within.website.x.iam.v1.ListKeysResp
-	(*User)(nil),                  // 7: within.website.x.iam.v1.User
-	(*CreateUserReq)(nil),         // 8: within.website.x.iam.v1.CreateUserReq
-	(*CreateUserResp)(nil),        // 9: within.website.x.iam.v1.CreateUserResp
-	(*DisableUserReq)(nil),        // 10: within.website.x.iam.v1.DisableUserReq
-	(*DisableUserResp)(nil),       // 11: within.website.x.iam.v1.DisableUserResp
-	(*ListUsersReq)(nil),          // 12: within.website.x.iam.v1.ListUsersReq
-	(*ListUsersResp)(nil),         // 13: within.website.x.iam.v1.ListUsersResp
-	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
+	(*DisableKeysReq)(nil),        // 5: within.website.x.iam.v1.DisableKeysReq
+	(*DisableKeysResp)(nil),       // 6: within.website.x.iam.v1.DisableKeysResp
+	(*ListKeysReq)(nil),           // 7: within.website.x.iam.v1.ListKeysReq
+	(*ListKeysResp)(nil),          // 8: within.website.x.iam.v1.ListKeysResp
+	(*User)(nil),                  // 9: within.website.x.iam.v1.User
+	(*CreateUserReq)(nil),         // 10: within.website.x.iam.v1.CreateUserReq
+	(*CreateUserResp)(nil),        // 11: within.website.x.iam.v1.CreateUserResp
+	(*DisableUserReq)(nil),        // 12: within.website.x.iam.v1.DisableUserReq
+	(*DisableUserResp)(nil),       // 13: within.website.x.iam.v1.DisableUserResp
+	(*ListUsersReq)(nil),          // 14: within.website.x.iam.v1.ListUsersReq
+	(*ListUsersResp)(nil),         // 15: within.website.x.iam.v1.ListUsersResp
+	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
 }
 var file_within_website_x_iam_v1_iam_proto_depIdxs = []int32{
-	14, // 0: within.website.x.iam.v1.Key.created_at:type_name -> google.protobuf.Timestamp
-	14, // 1: within.website.x.iam.v1.Key.updated_at:type_name -> google.protobuf.Timestamp
-	14, // 2: within.website.x.iam.v1.Key.disabled_at:type_name -> google.protobuf.Timestamp
+	16, // 0: within.website.x.iam.v1.Key.created_at:type_name -> google.protobuf.Timestamp
+	16, // 1: within.website.x.iam.v1.Key.updated_at:type_name -> google.protobuf.Timestamp
+	16, // 2: within.website.x.iam.v1.Key.disabled_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: within.website.x.iam.v1.CreateKeyResp.key:type_name -> within.website.x.iam.v1.Key
 	0,  // 4: within.website.x.iam.v1.ListKeysResp.keys:type_name -> within.website.x.iam.v1.Key
-	14, // 5: within.website.x.iam.v1.User.created_at:type_name -> google.protobuf.Timestamp
-	14, // 6: within.website.x.iam.v1.User.updated_at:type_name -> google.protobuf.Timestamp
-	14, // 7: within.website.x.iam.v1.User.disabled_at:type_name -> google.protobuf.Timestamp
-	7,  // 8: within.website.x.iam.v1.CreateUserResp.user:type_name -> within.website.x.iam.v1.User
-	7,  // 9: within.website.x.iam.v1.ListUsersResp.users:type_name -> within.website.x.iam.v1.User
+	16, // 5: within.website.x.iam.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	16, // 6: within.website.x.iam.v1.User.updated_at:type_name -> google.protobuf.Timestamp
+	16, // 7: within.website.x.iam.v1.User.disabled_at:type_name -> google.protobuf.Timestamp
+	9,  // 8: within.website.x.iam.v1.CreateUserResp.user:type_name -> within.website.x.iam.v1.User
+	9,  // 9: within.website.x.iam.v1.ListUsersResp.users:type_name -> within.website.x.iam.v1.User
 	1,  // 10: within.website.x.iam.v1.KeyService.CreateKey:input_type -> within.website.x.iam.v1.CreateKeyReq
 	3,  // 11: within.website.x.iam.v1.KeyService.DisableKey:input_type -> within.website.x.iam.v1.DisableKeyReq
-	5,  // 12: within.website.x.iam.v1.KeyService.ListKeys:input_type -> within.website.x.iam.v1.ListKeysReq
-	8,  // 13: within.website.x.iam.v1.UserService.CreateUser:input_type -> within.website.x.iam.v1.CreateUserReq
-	10, // 14: within.website.x.iam.v1.UserService.DisableUser:input_type -> within.website.x.iam.v1.DisableUserReq
-	12, // 15: within.website.x.iam.v1.UserService.ListUsers:input_type -> within.website.x.iam.v1.ListUsersReq
-	2,  // 16: within.website.x.iam.v1.KeyService.CreateKey:output_type -> within.website.x.iam.v1.CreateKeyResp
-	4,  // 17: within.website.x.iam.v1.KeyService.DisableKey:output_type -> within.website.x.iam.v1.DisableKeyResp
-	6,  // 18: within.website.x.iam.v1.KeyService.ListKeys:output_type -> within.website.x.iam.v1.ListKeysResp
-	9,  // 19: within.website.x.iam.v1.UserService.CreateUser:output_type -> within.website.x.iam.v1.CreateUserResp
-	11, // 20: within.website.x.iam.v1.UserService.DisableUser:output_type -> within.website.x.iam.v1.DisableUserResp
-	13, // 21: within.website.x.iam.v1.UserService.ListUsers:output_type -> within.website.x.iam.v1.ListUsersResp
-	16, // [16:22] is the sub-list for method output_type
-	10, // [10:16] is the sub-list for method input_type
+	5,  // 12: within.website.x.iam.v1.KeyService.DisableKeys:input_type -> within.website.x.iam.v1.DisableKeysReq
+	7,  // 13: within.website.x.iam.v1.KeyService.ListKeys:input_type -> within.website.x.iam.v1.ListKeysReq
+	10, // 14: within.website.x.iam.v1.UserService.CreateUser:input_type -> within.website.x.iam.v1.CreateUserReq
+	12, // 15: within.website.x.iam.v1.UserService.DisableUser:input_type -> within.website.x.iam.v1.DisableUserReq
+	14, // 16: within.website.x.iam.v1.UserService.ListUsers:input_type -> within.website.x.iam.v1.ListUsersReq
+	2,  // 17: within.website.x.iam.v1.KeyService.CreateKey:output_type -> within.website.x.iam.v1.CreateKeyResp
+	4,  // 18: within.website.x.iam.v1.KeyService.DisableKey:output_type -> within.website.x.iam.v1.DisableKeyResp
+	6,  // 19: within.website.x.iam.v1.KeyService.DisableKeys:output_type -> within.website.x.iam.v1.DisableKeysResp
+	8,  // 20: within.website.x.iam.v1.KeyService.ListKeys:output_type -> within.website.x.iam.v1.ListKeysResp
+	11, // 21: within.website.x.iam.v1.UserService.CreateUser:output_type -> within.website.x.iam.v1.CreateUserResp
+	13, // 22: within.website.x.iam.v1.UserService.DisableUser:output_type -> within.website.x.iam.v1.DisableUserResp
+	15, // 23: within.website.x.iam.v1.UserService.ListUsers:output_type -> within.website.x.iam.v1.ListUsersResp
+	17, // [17:24] is the sub-list for method output_type
+	10, // [10:17] is the sub-list for method input_type
 	10, // [10:10] is the sub-list for extension type_name
 	10, // [10:10] is the sub-list for extension extendee
 	0,  // [0:10] is the sub-list for field type_name
@@ -943,7 +1070,7 @@ func file_within_website_x_iam_v1_iam_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_within_website_x_iam_v1_iam_proto_rawDesc), len(file_within_website_x_iam_v1_iam_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

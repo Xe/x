@@ -20,9 +20,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	KeyService_CreateKey_FullMethodName  = "/within.website.x.iam.v1.KeyService/CreateKey"
-	KeyService_DisableKey_FullMethodName = "/within.website.x.iam.v1.KeyService/DisableKey"
-	KeyService_ListKeys_FullMethodName   = "/within.website.x.iam.v1.KeyService/ListKeys"
+	KeyService_CreateKey_FullMethodName   = "/within.website.x.iam.v1.KeyService/CreateKey"
+	KeyService_DisableKey_FullMethodName  = "/within.website.x.iam.v1.KeyService/DisableKey"
+	KeyService_DisableKeys_FullMethodName = "/within.website.x.iam.v1.KeyService/DisableKeys"
+	KeyService_ListKeys_FullMethodName    = "/within.website.x.iam.v1.KeyService/ListKeys"
 )
 
 // KeyServiceClient is the client API for KeyService service.
@@ -37,6 +38,12 @@ type KeyServiceClient interface {
 	// DisableKey revokes a key so it can no longer authenticate. It is soft
 	// deletion: the key is retained with a disabled_at timestamp and reason.
 	DisableKey(ctx context.Context, in *DisableKeyReq, opts ...grpc.CallOption) (*DisableKeyResp, error)
+	// DisableKeys revokes many keys in one call so they can no longer
+	// authenticate. Each key is soft-deleted independently: key ids that do
+	// not exist, are already disabled, or belong to a user other than the one
+	// the request is scoped to are reported in the response rather than
+	// failing the call.
+	DisableKeys(ctx context.Context, in *DisableKeysReq, opts ...grpc.CallOption) (*DisableKeysResp, error)
 	// ListKeys enumerates keys, optionally scoped to a single user.
 	ListKeys(ctx context.Context, in *ListKeysReq, opts ...grpc.CallOption) (*ListKeysResp, error)
 }
@@ -69,6 +76,16 @@ func (c *keyServiceClient) DisableKey(ctx context.Context, in *DisableKeyReq, op
 	return out, nil
 }
 
+func (c *keyServiceClient) DisableKeys(ctx context.Context, in *DisableKeysReq, opts ...grpc.CallOption) (*DisableKeysResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DisableKeysResp)
+	err := c.cc.Invoke(ctx, KeyService_DisableKeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *keyServiceClient) ListKeys(ctx context.Context, in *ListKeysReq, opts ...grpc.CallOption) (*ListKeysResp, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListKeysResp)
@@ -91,6 +108,12 @@ type KeyServiceServer interface {
 	// DisableKey revokes a key so it can no longer authenticate. It is soft
 	// deletion: the key is retained with a disabled_at timestamp and reason.
 	DisableKey(context.Context, *DisableKeyReq) (*DisableKeyResp, error)
+	// DisableKeys revokes many keys in one call so they can no longer
+	// authenticate. Each key is soft-deleted independently: key ids that do
+	// not exist, are already disabled, or belong to a user other than the one
+	// the request is scoped to are reported in the response rather than
+	// failing the call.
+	DisableKeys(context.Context, *DisableKeysReq) (*DisableKeysResp, error)
 	// ListKeys enumerates keys, optionally scoped to a single user.
 	ListKeys(context.Context, *ListKeysReq) (*ListKeysResp, error)
 	mustEmbedUnimplementedKeyServiceServer()
@@ -108,6 +131,9 @@ func (UnimplementedKeyServiceServer) CreateKey(context.Context, *CreateKeyReq) (
 }
 func (UnimplementedKeyServiceServer) DisableKey(context.Context, *DisableKeyReq) (*DisableKeyResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method DisableKey not implemented")
+}
+func (UnimplementedKeyServiceServer) DisableKeys(context.Context, *DisableKeysReq) (*DisableKeysResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method DisableKeys not implemented")
 }
 func (UnimplementedKeyServiceServer) ListKeys(context.Context, *ListKeysReq) (*ListKeysResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListKeys not implemented")
@@ -169,6 +195,24 @@ func _KeyService_DisableKey_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _KeyService_DisableKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DisableKeysReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(KeyServiceServer).DisableKeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: KeyService_DisableKeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(KeyServiceServer).DisableKeys(ctx, req.(*DisableKeysReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _KeyService_ListKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListKeysReq)
 	if err := dec(in); err != nil {
@@ -201,6 +245,10 @@ var KeyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DisableKey",
 			Handler:    _KeyService_DisableKey_Handler,
+		},
+		{
+			MethodName: "DisableKeys",
+			Handler:    _KeyService_DisableKeys_Handler,
 		},
 		{
 			MethodName: "ListKeys",

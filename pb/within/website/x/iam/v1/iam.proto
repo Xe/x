@@ -35,6 +35,13 @@ service KeyService {
   // deletion: the key is retained with a disabled_at timestamp and reason.
   rpc DisableKey(DisableKeyReq) returns (DisableKeyResp);
 
+  // DisableKeys revokes many keys in one call so they can no longer
+  // authenticate. Each key is soft-deleted independently: key ids that do
+  // not exist, are already disabled, or belong to a user other than the one
+  // the request is scoped to are reported in the response rather than
+  // failing the call.
+  rpc DisableKeys(DisableKeysReq) returns (DisableKeysResp);
+
   // ListKeys enumerates keys, optionally scoped to a single user.
   rpc ListKeys(ListKeysReq) returns (ListKeysResp);
 }
@@ -56,6 +63,20 @@ message DisableKeyReq {
 }
 
 message DisableKeyResp {}
+
+message DisableKeysReq {
+  repeated string key_ids = 1 [(buf.validate.field).repeated.min_items = 1];
+  string reason = 2 [(buf.validate.field).required = true];
+  string user_id = 3; // optional, if set target disable for a given user
+}
+
+// DisableKeysResp reports the outcome per key id: disabled lists the key ids
+// that were revoked; not_found lists the key ids that were not (unknown,
+// already disabled, or owned by another user than the request was scoped to).
+message DisableKeysResp {
+  repeated string disabled = 1;
+  repeated string not_found = 2;
+}
 
 message ListKeysReq {
   int32 count = 1 [(buf.validate.field).required = true];

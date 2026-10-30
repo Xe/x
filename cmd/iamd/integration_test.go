@@ -164,6 +164,36 @@ func TestIntegration_SignedTwirpRoundTrip(t *testing.T) {
 					t.Fatalf("ListKeys: %v", err)
 				}
 			})
+
+			t.Run("KeyService mass-disables keys over the wire", func(t *testing.T) {
+				client := iamv1.NewKeyServiceProtobufClient(srv.URL, &http.Client{Transport: transportFor(t, algorithm, akid, secret)})
+
+				u, err := dao.GetUserByAccessKeyID(context.Background(), akid)
+				if err != nil {
+					t.Fatalf("GetUserByAccessKeyID: %v", err)
+				}
+				extra, err := dao.CreateKey(context.Background(), u, "integration mass disable")
+				if err != nil {
+					t.Fatalf("CreateKey: %v", err)
+				}
+
+				resp, err := client.DisableKeys(context.Background(), &iamv1.DisableKeysReq{
+					KeyIds: []string{extra.AccessKeyID, "AKIDNOPE"},
+					Reason: "integration test",
+				})
+				if err != nil {
+					t.Fatalf("DisableKeys: %v", err)
+				}
+				if len(resp.GetDisabled()) != 1 || resp.GetDisabled()[0] != extra.AccessKeyID {
+					t.Fatalf("disabled = %v, want [%s]", resp.GetDisabled(), extra.AccessKeyID)
+				}
+				if len(resp.GetNotFound()) != 1 || resp.GetNotFound()[0] != "AKIDNOPE" {
+					t.Fatalf("not_found = %v, want [AKIDNOPE]", resp.GetNotFound())
+				}
+				if _, err := dao.SecretFor(context.Background(), extra.AccessKeyID); err == nil {
+					t.Fatalf("SecretFor after disable: want error, got nil")
+				}
+			})
 		})
 	}
 

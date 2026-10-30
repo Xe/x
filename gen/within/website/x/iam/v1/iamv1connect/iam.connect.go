@@ -40,6 +40,8 @@ const (
 	KeyServiceCreateKeyProcedure = "/within.website.x.iam.v1.KeyService/CreateKey"
 	// KeyServiceDisableKeyProcedure is the fully-qualified name of the KeyService's DisableKey RPC.
 	KeyServiceDisableKeyProcedure = "/within.website.x.iam.v1.KeyService/DisableKey"
+	// KeyServiceDisableKeysProcedure is the fully-qualified name of the KeyService's DisableKeys RPC.
+	KeyServiceDisableKeysProcedure = "/within.website.x.iam.v1.KeyService/DisableKeys"
 	// KeyServiceListKeysProcedure is the fully-qualified name of the KeyService's ListKeys RPC.
 	KeyServiceListKeysProcedure = "/within.website.x.iam.v1.KeyService/ListKeys"
 	// UserServiceCreateUserProcedure is the fully-qualified name of the UserService's CreateUser RPC.
@@ -58,6 +60,12 @@ type KeyServiceClient interface {
 	// DisableKey revokes a key so it can no longer authenticate. It is soft
 	// deletion: the key is retained with a disabled_at timestamp and reason.
 	DisableKey(context.Context, *connect.Request[v1.DisableKeyReq]) (*connect.Response[v1.DisableKeyResp], error)
+	// DisableKeys revokes many keys in one call so they can no longer
+	// authenticate. Each key is soft-deleted independently: key ids that do
+	// not exist, are already disabled, or belong to a user other than the one
+	// the request is scoped to are reported in the response rather than
+	// failing the call.
+	DisableKeys(context.Context, *connect.Request[v1.DisableKeysReq]) (*connect.Response[v1.DisableKeysResp], error)
 	// ListKeys enumerates keys, optionally scoped to a single user.
 	ListKeys(context.Context, *connect.Request[v1.ListKeysReq]) (*connect.Response[v1.ListKeysResp], error)
 }
@@ -85,6 +93,12 @@ func NewKeyServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(keyServiceMethods.ByName("DisableKey")),
 			connect.WithClientOptions(opts...),
 		),
+		disableKeys: connect.NewClient[v1.DisableKeysReq, v1.DisableKeysResp](
+			httpClient,
+			baseURL+KeyServiceDisableKeysProcedure,
+			connect.WithSchema(keyServiceMethods.ByName("DisableKeys")),
+			connect.WithClientOptions(opts...),
+		),
 		listKeys: connect.NewClient[v1.ListKeysReq, v1.ListKeysResp](
 			httpClient,
 			baseURL+KeyServiceListKeysProcedure,
@@ -96,9 +110,10 @@ func NewKeyServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 
 // keyServiceClient implements KeyServiceClient.
 type keyServiceClient struct {
-	createKey  *connect.Client[v1.CreateKeyReq, v1.CreateKeyResp]
-	disableKey *connect.Client[v1.DisableKeyReq, v1.DisableKeyResp]
-	listKeys   *connect.Client[v1.ListKeysReq, v1.ListKeysResp]
+	createKey   *connect.Client[v1.CreateKeyReq, v1.CreateKeyResp]
+	disableKey  *connect.Client[v1.DisableKeyReq, v1.DisableKeyResp]
+	disableKeys *connect.Client[v1.DisableKeysReq, v1.DisableKeysResp]
+	listKeys    *connect.Client[v1.ListKeysReq, v1.ListKeysResp]
 }
 
 // CreateKey calls within.website.x.iam.v1.KeyService.CreateKey.
@@ -109,6 +124,11 @@ func (c *keyServiceClient) CreateKey(ctx context.Context, req *connect.Request[v
 // DisableKey calls within.website.x.iam.v1.KeyService.DisableKey.
 func (c *keyServiceClient) DisableKey(ctx context.Context, req *connect.Request[v1.DisableKeyReq]) (*connect.Response[v1.DisableKeyResp], error) {
 	return c.disableKey.CallUnary(ctx, req)
+}
+
+// DisableKeys calls within.website.x.iam.v1.KeyService.DisableKeys.
+func (c *keyServiceClient) DisableKeys(ctx context.Context, req *connect.Request[v1.DisableKeysReq]) (*connect.Response[v1.DisableKeysResp], error) {
+	return c.disableKeys.CallUnary(ctx, req)
 }
 
 // ListKeys calls within.website.x.iam.v1.KeyService.ListKeys.
@@ -124,6 +144,12 @@ type KeyServiceHandler interface {
 	// DisableKey revokes a key so it can no longer authenticate. It is soft
 	// deletion: the key is retained with a disabled_at timestamp and reason.
 	DisableKey(context.Context, *connect.Request[v1.DisableKeyReq]) (*connect.Response[v1.DisableKeyResp], error)
+	// DisableKeys revokes many keys in one call so they can no longer
+	// authenticate. Each key is soft-deleted independently: key ids that do
+	// not exist, are already disabled, or belong to a user other than the one
+	// the request is scoped to are reported in the response rather than
+	// failing the call.
+	DisableKeys(context.Context, *connect.Request[v1.DisableKeysReq]) (*connect.Response[v1.DisableKeysResp], error)
 	// ListKeys enumerates keys, optionally scoped to a single user.
 	ListKeys(context.Context, *connect.Request[v1.ListKeysReq]) (*connect.Response[v1.ListKeysResp], error)
 }
@@ -147,6 +173,12 @@ func NewKeyServiceHandler(svc KeyServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(keyServiceMethods.ByName("DisableKey")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keyServiceDisableKeysHandler := connect.NewUnaryHandler(
+		KeyServiceDisableKeysProcedure,
+		svc.DisableKeys,
+		connect.WithSchema(keyServiceMethods.ByName("DisableKeys")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keyServiceListKeysHandler := connect.NewUnaryHandler(
 		KeyServiceListKeysProcedure,
 		svc.ListKeys,
@@ -159,6 +191,8 @@ func NewKeyServiceHandler(svc KeyServiceHandler, opts ...connect.HandlerOption) 
 			keyServiceCreateKeyHandler.ServeHTTP(w, r)
 		case KeyServiceDisableKeyProcedure:
 			keyServiceDisableKeyHandler.ServeHTTP(w, r)
+		case KeyServiceDisableKeysProcedure:
+			keyServiceDisableKeysHandler.ServeHTTP(w, r)
 		case KeyServiceListKeysProcedure:
 			keyServiceListKeysHandler.ServeHTTP(w, r)
 		default:
@@ -176,6 +210,10 @@ func (UnimplementedKeyServiceHandler) CreateKey(context.Context, *connect.Reques
 
 func (UnimplementedKeyServiceHandler) DisableKey(context.Context, *connect.Request[v1.DisableKeyReq]) (*connect.Response[v1.DisableKeyResp], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("within.website.x.iam.v1.KeyService.DisableKey is not implemented"))
+}
+
+func (UnimplementedKeyServiceHandler) DisableKeys(context.Context, *connect.Request[v1.DisableKeysReq]) (*connect.Response[v1.DisableKeysResp], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("within.website.x.iam.v1.KeyService.DisableKeys is not implemented"))
 }
 
 func (UnimplementedKeyServiceHandler) ListKeys(context.Context, *connect.Request[v1.ListKeysReq]) (*connect.Response[v1.ListKeysResp], error) {

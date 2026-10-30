@@ -138,6 +138,45 @@ func (s *Server) DisableKey(ctx context.Context, req *iamv1.DisableKeyReq) (*iam
 	return &iamv1.DisableKeyResp{}, nil
 }
 
+func (s *Server) DisableKeys(ctx context.Context, req *iamv1.DisableKeysReq) (*iamv1.DisableKeysResp, error) {
+	if err := protovalidate.Validate(req); err != nil {
+		return nil, twirp.NewError(twirp.InvalidArgument, err.Error())
+	}
+
+	c, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// Same scoping as DisableKey: an admin may disable any key (an explicit
+	// user_id scopes the disable); a non-admin is pinned to their own user, so
+	// another user's key is reported as not found without leaking that it
+	// exists.
+	scopeUserID := req.GetUserId()
+	if !c.GetIsAdmin() {
+		scopeUserID = c.GetId()
+	}
+
+	disabled, missing, err := s.dao.DisableKeys(ctx, req.GetKeyIds(), req.GetReason(), scopeUserID)
+	if err != nil {
+		slog.ErrorContext(ctx, "can't disable keys", "err", err)
+		keyErrors.WithLabelValues("DisableKeys", "disable").Inc()
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			return nil, twirp.NotFoundError("user not found")
+		default:
+			return nil, twirp.InternalErrorWith(err)
+		}
+	}
+
+	keysDisabled.Add(float64(len(disabled)))
+
+	return &iamv1.DisableKeysResp{
+		Disabled: disabled,
+		NotFound: missing,
+	}, nil
+}
+
 func (s *Server) ListKeys(ctx context.Context, req *iamv1.ListKeysReq) (*iamv1.ListKeysResp, error) {
 	// Intentionally not protovalidate-d: page is 0-based at the DAO
 	// (Offset(count*page), so page=0 is the first page), yet the proto marks it

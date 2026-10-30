@@ -58,7 +58,8 @@ var (
 		},
 	}
 
-	keyDisableUserID string
+	keyDisableUserID     string
+	keyMassDisableUserID string
 
 	keyDisableCmd = &cobra.Command{
 		Use:   "disable <key-id> <reason>",
@@ -93,6 +94,50 @@ var (
 			}
 
 			fmt.Println("key", args[0], "disabled")
+			return nil
+		},
+	}
+
+	keyMassDisableCmd = &cobra.Command{
+		Use:   "mass-disable <reason> <key-id>...",
+		Short: "Disable many IAM signing keys at once",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) < 2 {
+				return fmt.Errorf("please supply a reason and at least one key ID in args")
+			}
+
+			cfg, err := loadConfig(cfgFile)
+			if err != nil {
+				return fmt.Errorf("loading config from %s: %w", cfgFile, err)
+			}
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			cli, err := iam.New(ctx, cfg.Endpoint, cfg.Region, cfg.AccessKeyID, cfg.SecretAccessKey)
+			if err != nil {
+				return fmt.Errorf("can't create IAM client: %w", err)
+			}
+
+			resp, err := cli.Keys.DisableKeys(ctx, &iamv1.DisableKeysReq{
+				KeyIds: args[1:],
+				Reason: args[0],
+				UserId: keyMassDisableUserID,
+			})
+			if err != nil {
+				return fmt.Errorf("can't disable keys: %w", err)
+			}
+
+			for _, k := range resp.GetDisabled() {
+				fmt.Println("key", k, "disabled")
+			}
+			for _, k := range resp.GetNotFound() {
+				fmt.Fprintln(os.Stderr, "key", k, "not found")
+			}
+			if n := len(resp.GetNotFound()); n > 0 {
+				fmt.Fprintf(os.Stderr, "%d key(s) not found\n", n)
+			}
+
 			return nil
 		},
 	}
@@ -156,6 +201,7 @@ func init() {
 	rootCmd.AddCommand(keysCmd)
 	keysCmd.AddCommand(keyCreateCmd)
 	keysCmd.AddCommand(keyDisableCmd)
+	keysCmd.AddCommand(keyMassDisableCmd)
 	keysCmd.AddCommand(keyListCmd)
 
 	kcf := keyCreateCmd.Flags()
@@ -165,6 +211,9 @@ func init() {
 
 	kdf := keyDisableCmd.Flags()
 	kdf.StringVar(&keyDisableUserID, "user-id", "", "Optional user ID to scope the disable to")
+
+	kmdf := keyMassDisableCmd.Flags()
+	kmdf.StringVar(&keyMassDisableUserID, "user-id", "", "Optional user ID to scope the disable to")
 
 	klf := keyListCmd.Flags()
 	klf.Int32VarP(&keyListCount, "count", "c", 40, "maximum keys per page")

@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"errors"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
@@ -84,6 +85,63 @@ func (d *DAO) DisableKey(ctx context.Context, keyID, reason, userID string) erro
 	}
 
 	return nil
+}
+
+// DisableKeys soft-deletes the keys with the given access key ids in one
+// transaction, so a database fault partway through disables nothing. Key ids
+// are deduplicated, preserving first-seen order. When userID is non-empty, a
+// key must belong to that user or it is reported as missing without being
+// disabled, matching DisableKey's ownership scoping. It returns the key ids
+// that were disabled and the key ids that were not found (unknown, already
+// disabled, or owned by another user).
+func (d *DAO) DisableKeys(ctx context.Context, keyIDs []string, reason, userID string) ([]string, []string, error) {
+	var owner *User
+	if userID != "" {
+		u, err := d.GetUser(ctx, userID)
+		if err != nil {
+			return nil, nil, err
+		}
+		owner = u
+	}
+
+	var disabled, missing []string
+
+	seen := make(map[string]bool, len(keyIDs))
+	if err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		keys := gorm.G[Key](tx)
+		for _, keyID := range keyIDs {
+			if seen[keyID] {
+				continue
+			}
+			seen[keyID] = true
+
+			k, err := keys.Where("access_key_id = ?", keyID).First(ctx)
+			if err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					missing = append(missing, keyID)
+					continue
+				}
+				return err
+			}
+			if owner != nil && k.UserID != owner.Model.ID {
+				missing = append(missing, keyID)
+				continue
+			}
+
+			if _, err := keys.Where("access_key_id = ?", keyID).Update(ctx, "disable_reason", reason); err != nil {
+				return err
+			}
+			if _, err := keys.Where("access_key_id = ?", keyID).Delete(ctx); err != nil {
+				return err
+			}
+			disabled = append(disabled, keyID)
+		}
+		return nil
+	}); err != nil {
+		return nil, nil, err
+	}
+
+	return disabled, missing, nil
 }
 
 func (d *DAO) ListKeys(ctx context.Context, count, page int, userID string) ([]Key, error) {
