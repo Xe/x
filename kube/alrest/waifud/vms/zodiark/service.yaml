@@ -1,12 +1,12 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: yanna
+  name: zodiark
   namespace: waifud
 spec:
   type: ClusterIP
   selector:
-    kubevirt.io/domain: yanna
+    kubevirt.io/domain: zodiark
   ports:
     - name: http
       port: 80

@@ -1,0 +1,16 @@
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: zodiark-bsky
+spec:
+  endpoints:
+    - dnsName: z.automuse.art
+      recordTTL: 3600
+      recordType: CNAME
+      targets:
+        - zodiark.automuse.art
+    - dnsName: "*.z.automuse.art"
+      recordTTL: 3600
+      recordType: CNAME
+      targets:
+        - zodiark.automuse.art
