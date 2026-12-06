@@ -15,7 +15,7 @@ type CompiledProgram struct {
 	AST    string `json:"ast"`
 }
 
-func compile(source string) (*CompiledProgram, error) {
+func compile(source string, optimize bool) (*CompiledProgram, error) {
 	tree, err := h.Parse(source)
 	if err != nil {
 		return nil, err
@@ -27,7 +27,11 @@ func compile(source string) (*CompiledProgram, error) {
 		return nil, err
 	}
 
-	wasmBytes, err := nguh.Compile(tree)
+	compileWasm := nguh.Compile
+	if optimize {
+		compileWasm = nguh.CompileO7
+	}
+	wasmBytes, err := compileWasm(tree)
 	if err != nil {
 		return nil, err
 	}

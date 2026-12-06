@@ -14,6 +14,7 @@ import (
 var _ = func() error { log.SetFlags(log.LstdFlags | log.Llongfile); return nil }()
 
 var (
+	optimize     = flag.Bool("O7", false, "optimize execution by writing the program output in one call")
 	program      = flag.String("p", "", "h program to compile/run")
 	outFname     = flag.String("o", "", "if specified, write the webassembly binary created by -p here")
 	port         = flag.String("port", "", "HTTP port to listen on")
@@ -41,7 +42,7 @@ func tao() {
 
 func oneOff() error {
 	log.Println("compiling...")
-	comp, err := compile(*program)
+	comp, err := compile(*program, *optimize)
 	if err != nil {
 		return err
 	}

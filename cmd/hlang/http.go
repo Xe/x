@@ -76,7 +76,7 @@ func runPlayground(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	comp, err := compile(string(data))
+	comp, err := compile(string(data), *optimize)
 	if err != nil {
 		httpError(w, fmt.Errorf("compliation error: %v", err), http.StatusBadRequest)
 		return
@@ -99,6 +99,8 @@ func runPlayground(w http.ResponseWriter, r *http.Request) {
 }
 
 const usage = `Usage of hlang:
+-O7
+      optimize execution by writing the program output in one call
 -config string
       configuration file, if set (see flagconfyg(4))
 -koan
