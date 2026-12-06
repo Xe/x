@@ -1,0 +1,30 @@
+apiVersion: peat.zabaca.com/v1alpha1
+kind: Platform
+metadata:
+  name: peat
+spec:
+  release: release-2026-11-29.1
+  spread: none
+  objectStore:
+    endpoint: https://t3.storage.dev
+    region: auto
+    bucket: xe-alrest-peat
+    credentialsSecret: peat-store
+  pageservers:
+    count: 1
+    storage:
+      hostPath:
+        # Keep Peat on pneuma's mounted NVMe, in directories separate from Longhorn.
+        path: /var/mnt/nvme/0/peat/pageserver
+        create: true
+  safekeepers:
+    storage:
+      hostPath:
+        path: /var/mnt/nvme/0/peat/safekeeper
+        create: true
+  gateways:
+    count: 1
+    service:
+      type: ClusterIP
+  control:
+    replicas: 1
