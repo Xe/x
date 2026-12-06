@@ -55,6 +55,7 @@ func (s *Server) Handle(l net.Listener, dest, service string) error {
 ```
 
 Notes:
+
 - Remove the `healthSrv.SetServingStatus(service, ...SERVING)` call from `Handle`; the prober (step 4) owns http/https status.
 - `HandleConn` no longer needs its `service` parameter (after step 4 removes its only uses), so it becomes `func (s *Server) HandleConn(conn net.Conn, dest string)` and the call above passes only `conn, dest`.
 - Add imports `errors` and `time`.
@@ -126,6 +127,7 @@ func (s *Server) Probe(dest, service string) {
 ```
 
 Then delete the two per-connection health mutations in `HandleConn`:
+
 - remove `healthSrv.SetServingStatus(service, healthpb.HealthCheckResponse_SERVICE_UNKNOWN)` from the `net.Dial` failure branch;
 - remove the same call from the proxy-header write failure branch.
 
