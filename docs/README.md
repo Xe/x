@@ -1,5 +1,9 @@
 # x
 
+## Databases
+
+- [Create a Peat database for a Go app](peat-gorm.md)
+
 ## Service authorization
 
 - [Integrating a service with iamd policies](iam-service-integration.md) — service credentials, signed clients, Twirp authentication and policy enforcement, and resource-ownership boundaries.
