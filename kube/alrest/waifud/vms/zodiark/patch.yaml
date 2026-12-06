@@ -2,6 +2,12 @@
   path: /metadata/name
   value: zodiark
 - op: replace
+  path: /spec/template/spec/domain/resources/requests/memory
+  value: 4Gi
+- op: replace
+  path: /spec/template/spec/domain/cpu/cores
+  value: 4
+- op: replace
   path: /spec/template/spec/volumes/1/cloudInitNoCloud/userData
   value: |
     #cloud-config
