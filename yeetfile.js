@@ -29,9 +29,26 @@ yeet.setenv("CGO_ENABLED", "0");
 const pkgs = [];
 
 ["amd64", "arm64", "ppc64le", "riscv64"].forEach((goarch) => {
-  [deb, rpm, portable].forEach((method) => {
+  [deb, rpm, sysext].forEach((method) => {
+    function buildPackage(pkg) {
+      if (method === sysext) {
+        // Only /usr and /opt are merged. Ship configuration examples with the docs.
+        for (const src of Object.keys(pkg.configFiles || {})) {
+          pkg.documentation[src] = src.split("/").pop();
+        }
+        delete pkg.configFiles;
+      }
+      const artifact = method.build(pkg);
+      if (method === sysext && artifact) {
+        const releaseName = artifact.replace(/_sysext\.raw$/, ".raw");
+        $`mv "${artifact}" "${releaseName}"`;
+        return releaseName;
+      }
+      return artifact;
+    }
+
     pkgs.push(
-      method.build({
+      buildPackage({
         name: "httpdebug",
         description: "HTTP protocol debugger",
         homepage: "https://within.website",
@@ -57,7 +74,7 @@ const pkgs = [];
     );
 
     pkgs.push(
-      method.build({
+      buildPackage({
         name: "ingressd",
         description: "ingress for my homelab",
         homepage: "https://within.website",
@@ -79,7 +96,7 @@ const pkgs = [];
     );
 
     pkgs.push(
-      method.build({
+      buildPackage({
         name: "license",
         description: "software license generator",
         homepage: "https://within.website",
@@ -97,7 +114,7 @@ const pkgs = [];
     );
 
     pkgs.push(
-      method.build({
+      buildPackage({
         name: "quickserv",
         description: "Like python3 -m http.server but a single binary",
         homepage: "https://within.website",
@@ -115,7 +132,7 @@ const pkgs = [];
     );
 
     pkgs.push(
-      method.build({
+      buildPackage({
         name: "totpgen",
         description: "TOTP code generator",
         homepage: "https://within.website",
@@ -133,7 +150,7 @@ const pkgs = [];
     );
 
     pkgs.push(
-      method.build({
+      buildPackage({
         name: "relayd",
         description: "TLS termination and client fingerprinting",
         homepage: "https://within.website",
@@ -160,7 +177,7 @@ const pkgs = [];
 
     if (goarch == "amd64" || goarch == "arm64") {
       pkgs.push(
-        method.build({
+        buildPackage({
           name: "uploud",
           description: "Upload images to the cloud!",
           homepage: "https://within.website",
@@ -179,7 +196,7 @@ const pkgs = [];
     }
 
     pkgs.push(
-      method.build({
+      buildPackage({
         name: "vmbully",
         description: "Run scripts against single-use Proxmox VMs",
         homepage: "https://within.website",
@@ -198,7 +215,7 @@ const pkgs = [];
     );
 
     pkgs.push(
-      method.build({
+      buildPackage({
         name: "x",
         description: "the universal x command",
         homepage: "https://within.website",
