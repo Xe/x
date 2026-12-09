@@ -1,0 +1,7 @@
+ingressd host for the Alrest cluster
+
+Quick commands:
+
+$ doas systemctl status ingressd
+$ doas systemctl restart ingressd
+

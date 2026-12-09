@@ -1,0 +1,7 @@
+*.qcow2
+*.raw
+*.SHA256SUMS
+version.json
+terraform.tfstate
+terraform.tfstate.backup
+.terraform

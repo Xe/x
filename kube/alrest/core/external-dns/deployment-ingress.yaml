@@ -21,6 +21,10 @@ spec:
           args:
             - --source=ingress
             - --default-targets=155.138.132.228
+            - --default-targets=155.138.129.12
+            - --default-targets=2001:19f0:b001:eb2:5400:7ff:fe26:8b70
+            - --default-targets=155.138.145.31
+            - --default-targets=2001:19f0:b001:0b25:5400:07ff:fe26:92a9
             - --provider=aws
             - --registry=dynamodb
             - --dynamodb-region=ca-central-1
