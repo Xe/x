@@ -24,7 +24,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: latest
+          node-version: "26.x"
 
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
@@ -52,7 +52,6 @@ jobs:
           username: xe
           password: ${{ secrets.GHCR_PUSH }}
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       - name: release
         env:
           GITHUB_TOKEN: ${{ secrets.GHCR_PUSH }}
