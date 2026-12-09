@@ -1,3 +1,60 @@
+# [1.32.0](https://github.com/Xe/x/compare/v1.31.0...v1.32.0) (2026-12-09)
+
+- feat(vmbully)!: replace the VM pool with disposable LXC containers ([f9a7c83](https://github.com/Xe/x/commit/f9a7c830a701838a1d9ac6bc79da86f5a818db28))
+- fix(packaging)!: build release images as system extensions ([1dca9a5](https://github.com/Xe/x/commit/1dca9a51269ced8b0d2d6c728ce7ae7c1077ec0c))
+
+### Bug Fixes
+
+- **awssig:** make collapseSpaces match documented strings.Fields contract ([6a03ae8](https://github.com/Xe/x/commit/6a03ae8753031eada628fd608d9c879d817043b6))
+- **cmd/iamd:** allow sigv4 for any service/region ([11b96c6](https://github.com/Xe/x/commit/11b96c644ece743206f69d66e0a7c8f830d9e2a9))
+- **cmd/iam:** make iam lists send newlines ([ef87b70](https://github.com/Xe/x/commit/ef87b70bd92addf2fcf6071e7673fb69c569adc2))
+- **ingressd:** harden accept loop and report downstream health ([#1029](https://github.com/Xe/x/issues/1029)) ([0c8421c](https://github.com/Xe/x/commit/0c8421cda0d288edcedfb3c56238df51e36e8e3a))
+- **secgen:** use rand.Text() instead of inventing it myself ([ddadf21](https://github.com/Xe/x/commit/ddadf210e6173b71fa44b399a6accef657b62f9e))
+- **sigv4,sigv4a:** default MaxBodySize to 10 MiB to prevent memory DoS ([6d4b965](https://github.com/Xe/x/commit/6d4b965396ed0efcf81ef5a74a4ff0af03c1f9f4))
+
+### Features
+
+- add cmd/words-in-the-bible ([6356726](https://github.com/Xe/x/commit/63567260d16872b903a4bb3b04b76d7c84963e9b))
+- add spamjev skeleton ([3c2a407](https://github.com/Xe/x/commit/3c2a40778dc3a8b9467f33ba4ed71fd38c7c47d5))
+- **cmd/words-in-the-bible:** also precalculate other religious texts ([42a5acb](https://github.com/Xe/x/commit/42a5acbd34b47f5d40a6c510d552aec68c1de817))
+- **cmd/x:** add xev decision subcommands ([0a1d456](https://github.com/Xe/x/commit/0a1d4562cab28281b6d2c288d6d1184afd0bbf42))
+- **cmd/x:** use web/systemone for decision subcommands ([9a5160d](https://github.com/Xe/x/commit/9a5160d6ed2a22a44badf2e01c60fc17a52b9050))
+- **iamd:** enforce IAM policies with typed CEL filters ([#1027](https://github.com/Xe/x/issues/1027)) ([7ea1b8f](https://github.com/Xe/x/commit/7ea1b8fcd300e00d95109f89bbfc1359bc27f256))
+- **kube:** add envoy gateway to alrest cluster ([d056c96](https://github.com/Xe/x/commit/d056c962183a8df1848844c54a4541a98977e2a3))
+- **kube:** add envoy gateway to saga cluster ([5ab86af](https://github.com/Xe/x/commit/5ab86af597336773291c203c172675f1941113ba))
+- **kube:** add httpdebug and iamd to alrest x namespace ([77f3253](https://github.com/Xe/x/commit/77f325312b94e6437db360e25b4c5a748778fd2e))
+- **kube:** add saga cluster kustomization entrypoint ([25ff1d9](https://github.com/Xe/x/commit/25ff1d97610ae0e55c1c55aab0a5e08af53b472b))
+- **kube:** add tigris cloud-disk storageclass for alrest ([a3b2abc](https://github.com/Xe/x/commit/a3b2abc13d283aeac76c11a24dea4a7b9105d4a0))
+- **kube:** deploy chatto app to alrest cluster ([6b2906d](https://github.com/Xe/x/commit/6b2906d50819280988d6e65d478e082e76e1d81f))
+- **kube:** enable gateway api support in saga external-dns ([4e00b91](https://github.com/Xe/x/commit/4e00b919b0d14d3a9c90d92977030eb8c2bc13d5))
+- make store end to end encrypted with an optional adaptor ([342f881](https://github.com/Xe/x/commit/342f8816ba160e92218f96c5528a0ccb6c010a3f))
+- **pb/xev:** add xev decision service ([e9b144b](https://github.com/Xe/x/commit/e9b144b1c294c2f47ffd8b7e00a753d8baa71c12))
+- **peat:** add the alrest platform ([8688314](https://github.com/Xe/x/commit/8688314f4271674f6ed2dc3fc4305074f467a59d))
+- **sigv4,sigv4a:** reject duplicate auth fields and add ErrMalformedAuth ([6b6fb45](https://github.com/Xe/x/commit/6b6fb45eda910ce7af7719fdc82734707b31dc33))
+- **vmbully:** add script, clone, template and passwd commands ([#1022](https://github.com/Xe/x/issues/1022)) ([42601f5](https://github.com/Xe/x/commit/42601f5ae7aae47a53249de5fb4b358ee909a86a)), closes [#q](https://github.com/Xe/x/issues/q) [#q](https://github.com/Xe/x/issues/q)
+- **vmbully:** select a free VM at random ([5388b62](https://github.com/Xe/x/commit/5388b62181997fcd0f96248edc592e7df3080ddf))
+- **waifud:** make templates better ([e2722de](https://github.com/Xe/x/commit/e2722deb2873437edbb9b6edd74be28ca239bf85))
+- **web/ollaya:** add client for the decide API ([56a6192](https://github.com/Xe/x/commit/56a6192fa9082044ae1aa0fcef33c1417ed5911e))
+- **web:** add system one client and handler ([#1020](https://github.com/Xe/x/issues/1020)) ([a4a5f58](https://github.com/Xe/x/commit/a4a5f58d554492529b5ff63991b6e22231457da2))
+- **zodiark:** add wafrn ingress, dns, and anubis ([e092f2b](https://github.com/Xe/x/commit/e092f2b8a4649ae6c800c67306c487d96cb52e8b))
+
+### Performance Improvements
+
+- **hlang:** precompute output at optimization level 7 ([19bdc07](https://github.com/Xe/x/commit/19bdc076a456757da06767c75024186969686389))
+
+### BREAKING CHANGES
+
+- Install raw release assets with systemd-sysext.
+  The images no longer support portablectl attach.
+
+Signed-off-by: Xe Iaso <me@xeiaso.net>
+
+- replace template, clone, and passwd with create and
+  script. Select a downloaded container archive with --os-template.
+  Remove pool and cloud-init flags. --disk-size now takes integer GiB.
+
+Signed-off-by: Xe Iaso <me@xeiaso.net>
+
 # [1.31.0](https://github.com/Xe/x/compare/v1.30.0...v1.31.0) (2026-07-12)
 
 ### Bug Fixes
