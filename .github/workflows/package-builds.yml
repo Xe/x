@@ -54,7 +54,9 @@ jobs:
           sudo apt-get install -y qemu-system-x86 ovmf genisoimage
           asset="ingressd_${RELEASE_TAG#v}_amd64.raw"
           gh release download "$RELEASE_TAG" --pattern "$asset" --dir "$RUNNER_TEMP"
-          bash .github/tests/ingressd-vm.sh "$RUNNER_TEMP/$asset"
+          # Use the workflow revision's checks when retrying an older release.
+          git archive "$GITHUB_SHA" .github/tests | tar -x -C "$RUNNER_TEMP"
+          bash "$RUNNER_TEMP/.github/tests/ingressd-vm.sh" "$RUNNER_TEMP/$asset"
 
       - name: Build Packages
         run: go tool yeet

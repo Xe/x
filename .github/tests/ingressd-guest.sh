@@ -1,5 +1,6 @@
 #!/bin/sh
-set -eu
+set -eux
+export SYSTEMD_LOG_TARGET=console SYSTEMD_COLORS=0 SYSTEMD_PAGER=cat
 . /usr/lib/os-release
 test "$ID" = hydaelyn
 test ! -e /usr/bin/ingressd
