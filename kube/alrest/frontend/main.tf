@@ -90,15 +90,15 @@ resource "terraform_data" "ingressd" {
       image=$(mktemp)
       trap 'rm -f "$image"' EXIT
       curl -fL --retry 3 -o "$image" '${local.ingressd_url}'
-      doas install -D -m 0644 "$image" /var/lib/extensions/ingressd.raw
-      doas install -D -m 0600 "$HOME/ingressd-config.raw" /var/lib/confexts/ingressd-config.raw
+      sudo -n install -D -m 0644 "$image" /var/lib/extensions/ingressd.raw
+      sudo -n install -D -m 0600 "$HOME/ingressd-config.raw" /var/lib/confexts/ingressd-config.raw
       rm -f "$HOME/ingressd-config.raw"
-      doas systemd-sysext refresh
-      doas systemd-confext refresh
-      doas systemctl daemon-reload
-      doas systemctl restart ingressd.service
-      doas systemctl is-active ingressd.service
-      doas tailscale login --auth-key '${tailscale_tailnet_key.enrollment.key}' --accept-routes
+      sudo -n systemd-sysext refresh
+      sudo -n systemd-confext refresh
+      sudo -n systemctl daemon-reload
+      sudo -n systemctl restart ingressd.service
+      sudo -n systemctl is-active ingressd.service
+      sudo -n tailscale login --auth-key '${tailscale_tailnet_key.enrollment.key}' --accept-routes
     SH
     ]
   }
