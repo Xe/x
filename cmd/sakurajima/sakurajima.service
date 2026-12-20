@@ -1,0 +1,18 @@
+[Unit]
+Description=Sakurajima HTTP reverse proxy
+After=network.target
+
+[Service]
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+LogsDirectory=sakurajima
+StateDirectory=sakurajima
+StateDirectoryMode=0700
+WorkingDirectory=/etc/within.website/x
+ExecStart=/usr/bin/sakurajima -config /etc/within.website/x/sakurajima.hcl
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
