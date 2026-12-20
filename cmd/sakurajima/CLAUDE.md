@@ -4,15 +4,9 @@ Conventions and gotchas specific to the Sakurajima reverse proxy.
 
 ## Gotchas
 
-### H2C with http2.Transport
+### H2C
 
-Configure `DialTLS` on `http2.Transport` **even for cleartext** H2C connections.
-Leaving it unset does not fall back to a plain dialer.
-
-### SSRF Protection
-
-Target URLs are validated against private IP ranges. Reaching a private target
-requires an explicit `allow_private_target` opt-in in the domain configuration.
+Use http.Transport with http.Protocols.SetUnencryptedHTTP2 for cleartext HTTP/2.
 
 ### Validation Timing
 
