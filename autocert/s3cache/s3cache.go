@@ -3,6 +3,7 @@ package s3cache
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -10,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"golang.org/x/crypto/acme/autocert"
 )
 
@@ -46,6 +48,10 @@ func (i *impl) Get(ctx context.Context, key string) ([]byte, error) {
 		Key:    aws.String(path.Join(i.prefix, key)),
 	})
 	if err != nil {
+		var missing *types.NoSuchKey
+		if errors.As(err, &missing) {
+			return nil, autocert.ErrCacheMiss
+		}
 		return nil, fmt.Errorf("can't get object at %s: %w", key, err)
 	}
 	defer resp.Body.Close()
