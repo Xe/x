@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 )
 
 type Toplevel struct {
@@ -14,7 +15,8 @@ type Toplevel struct {
 }
 
 type Autocert struct {
-	S3Bucket         string `hcl:"s3_bucket"`
+	CacheDir         string `hcl:"cache_dir,optional"`
+	S3Bucket         string `hcl:"s3_bucket,optional"`
 	S3Prefix         string `hcl:"s3_prefix,optional"`
 	Email            string `hcl:"email,optional"`
 	DirectoryURL     string `hcl:"directory_url,optional"`
@@ -24,6 +26,15 @@ type Autocert struct {
 func (a *Autocert) Valid() error {
 	var errs []error
 
+	if (a.CacheDir == "") == (a.S3Bucket == "") {
+		errs = append(errs, errors.New("autocert: set exactly one of cache_dir or s3_bucket"))
+	}
+	if a.CacheDir != "" && !filepath.IsAbs(a.CacheDir) {
+		errs = append(errs, errors.New("autocert: cache_dir must be absolute"))
+	}
+	if a.S3Prefix != "" && a.S3Bucket == "" {
+		errs = append(errs, errors.New("autocert: s3_prefix requires s3_bucket"))
+	}
 	if a.HTTPRedirectCode != 0 {
 		switch a.HTTPRedirectCode {
 		case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
@@ -48,7 +59,14 @@ func (t *Toplevel) Valid() error {
 	}
 
 	var needsAutocert bool
+	seen := make(map[string]bool)
 	for _, d := range t.Domains {
+		if d.Name == "" {
+			errs = append(errs, ErrInvalidDomainName)
+		} else if seen[d.Name] {
+			errs = append(errs, fmt.Errorf("duplicate domain %q", d.Name))
+		}
+		seen[d.Name] = true
 		if err := d.Valid(); err != nil {
 			errs = append(errs, fmt.Errorf("when parsing domain %s: %w", d.Name, err))
 		}
@@ -61,10 +79,9 @@ func (t *Toplevel) Valid() error {
 		errs = append(errs, fmt.Errorf("invalid logging block:\n%w", err))
 	}
 
-	if needsAutocert {
-		if t.Autocert.S3Bucket == "" {
-			errs = append(errs, fmt.Errorf("autocert: s3_bucket is required when any domain has tls.autocert = true"))
-		}
+	if needsAutocert && t.Autocert == nil {
+		errs = append(errs, errors.New("autocert block required when tls.autocert is enabled"))
+	} else if t.Autocert != nil {
 		if err := t.Autocert.Valid(); err != nil {
 			errs = append(errs, err)
 		}

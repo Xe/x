@@ -2,12 +2,9 @@ package entrypoint
 
 import (
 	"context"
-	"errors"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 )
@@ -23,32 +20,12 @@ func TestMainGoodConfig(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			cfg := loadConfig(t, filepath.Join("testdata", "good", st.Name()))
 
-			var wg sync.WaitGroup
-			wg.Add(1)
-
-			go func(ctx context.Context) {
-				defer wg.Done()
-				if err := Main(ctx, Options{
+			done := make(chan error, 1)
+			go func() {
+				done <- Main(ctx, Options{
 					ConfigFname: filepath.Join("testdata", "good", st.Name()),
-				}); err != nil {
-					var netOpErr *net.OpError
-					switch {
-					case errors.Is(err, context.Canceled):
-						// Context was canceled, this is expected
-						return
-					case errors.As(err, &netOpErr):
-						// Network operation error occurred
-						t.Logf("Network operation error: %v", netOpErr)
-						return
-					case errors.Is(err, http.ErrServerClosed):
-						// Server was closed, this is expected
-						return
-					default:
-						// Other unexpected error
-						panic(err)
-					}
-				}
-			}(ctx)
+				})
+			}()
 
 			wait := 5 * time.Millisecond
 
@@ -65,17 +42,22 @@ func TestMainGoodConfig(t *testing.T) {
 					continue
 				}
 
+				resp.Body.Close()
 				if resp.StatusCode != http.StatusOK {
 					continue
 				}
 
 				cancel()
-				wg.Wait()
+				if err := <-done; err != nil {
+					t.Fatalf("shutdown: %v", err)
+				}
 				return
 			}
 
 			cancel()
-			wg.Wait()
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
 			t.Fatal("router initialization did not work")
 		})
 	}

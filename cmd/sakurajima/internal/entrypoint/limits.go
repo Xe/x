@@ -13,8 +13,9 @@ import (
 var (
 	requestsRejectedByLimits = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: "techaro",
-		Subsystem: "osiris",
+		Subsystem: "sakurajima",
 		Name:      "requests_rejected_by_limits_total",
+		Help:      "Requests rejected before proxying because they exceeded a configured limit.",
 	}, []string{"domain", "reason"})
 )
 

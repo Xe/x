@@ -11,15 +11,12 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 
 	"github.com/felixge/httpsnoop"
-	"github.com/hashicorp/hcl/v2/hclsimple"
 	"github.com/lum8rjack/go-ja4h"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
@@ -40,26 +37,44 @@ var (
 	ErrInvalidTLSKeypair = errors.New("[unexpected] invalid TLS keypair")
 	ErrNoCert            = errors.New("this server does not have a certificate for that domain")
 
-	requestsPerDomain = promauto.NewGaugeVec(prometheus.GaugeOpts{
+	requestsPerDomain = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: "techaro",
-		Subsystem: "osiris",
-		Name:      "request_count",
+		Subsystem: "sakurajima",
+		Name:      "requests_total",
+		Help:      "Completed requests for configured domains.",
 	}, []string{"domain", "method", "response_code"})
 
 	responseTime = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: "techaro",
-		Subsystem: "osiris",
-		Name:      "response_time",
+		Subsystem: "sakurajima",
+		Name:      "request_duration_seconds",
+		Help:      "Time spent handling requests for configured domains in seconds.",
 	}, []string{"domain"})
 
-	unresolvedRequests = promauto.NewGauge(prometheus.GaugeOpts{
+	unresolvedRequests = promauto.NewCounter(prometheus.CounterOpts{
 		Namespace: "techaro",
-		Subsystem: "osiris",
-		Name:      "unresolved_requests",
+		Subsystem: "sakurajima",
+		Name:      "unresolved_requests_total",
+		Help:      "Requests with no configured domain.",
 	})
 )
 
+// Bound the number of time series even when clients send arbitrary method names.
+func metricMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodConnect, http.MethodOptions, http.MethodTrace:
+		return method
+	default:
+		return "OTHER"
+	}
+}
+
 type Router struct {
+	autoSettings         config.Autocert
+	healthDomains        []config.Domain
+	bind                 config.Bind
+	challenge            http.Handler
 	lock                 sync.RWMutex
 	routes               map[string]http.Handler
 	tlsCerts             map[string]*tls.Certificate
@@ -78,6 +93,7 @@ func newTransport(d config.Domain, dialContext func(context.Context, string, str
 	dialTimeout, responseHeaderTimeout, idleTimeout, _ := d.Timeouts.Parse()
 
 	transport := &http.Transport{
+		TLSHandshakeTimeout:   dialTimeout,
 		ResponseHeaderTimeout: responseHeaderTimeout,
 		IdleConnTimeout:       idleTimeout,
 		MaxIdleConnsPerHost:   100,
@@ -87,9 +103,8 @@ func newTransport(d config.Domain, dialContext func(context.Context, string, str
 	if dialContext != nil {
 		transport.DialContext = dialContext
 	} else {
-		transport.DialContext = (&net.Dialer{
-			Timeout: dialTimeout,
-		}).DialContext
+		dialer := &net.Dialer{Timeout: dialTimeout}
+		transport.DialContext = dialer.DialContext
 	}
 
 	return transport
@@ -100,8 +115,26 @@ func (rtr *Router) setConfig(c config.Toplevel) error {
 	newMap := map[string]http.Handler{}
 	newCerts := map[string]*tls.Certificate{}
 
-	// Build host policy list for autocert based on domains with tls.autocert=true
-	var autocertHosts []string
+	var filters []logging.LogFilter
+
+	h := rtr.baseSlog.Handler()
+
+	for _, f := range c.Logging.Filters {
+		filter, err := expressions.NewFilter(rtr.baseSlog, f.Name, f.Expression)
+		if err != nil {
+			return fmt.Errorf("can't compile filter expression: %w", err)
+		}
+
+		filters = append(filters, filter.Filter)
+	}
+
+	if len(filters) != 0 {
+		h = logging.NewFilteringHandler(h, filters...)
+	}
+
+	log := slog.New(h)
+
+	var needsAutocert bool
 
 	for _, d := range c.Domains {
 		var domainErrs []error
@@ -116,7 +149,7 @@ func (rtr *Router) setConfig(c config.Toplevel) error {
 		if u != nil {
 			switch u.Scheme {
 			case "http", "https":
-				rp := httputil.NewSingleHostReverseProxy(u)
+				rp := &httputil.ReverseProxy{Rewrite: rewriteTarget(u, true)}
 				transport := newTransport(d, nil)
 
 				if d.InsecureSkipVerify {
@@ -148,15 +181,13 @@ func (rtr *Router) setConfig(c config.Toplevel) error {
 					domainErrs = append(domainErrs, fmt.Errorf("unix socket path must be absolute: %s", socketPath))
 					break
 				}
-				dialContext := func(_ context.Context, _, _ string) (net.Conn, error) {
-					return net.Dial("unix", socketPath)
+				dialTimeout, _, _, _ := d.Timeouts.Parse()
+				dialer := &net.Dialer{Timeout: dialTimeout}
+				dialContext := func(ctx context.Context, _, _ string) (net.Conn, error) {
+					return dialer.DialContext(ctx, "unix", socketPath)
 				}
 				h = &httputil.ReverseProxy{
-					Director: func(r *http.Request) {
-						r.URL.Scheme = "http"
-						r.URL.Host = d.Name
-						r.Host = d.Name
-					},
+					Rewrite:   rewriteTarget(&url.URL{Scheme: "http", Host: d.Name}, false),
 					Transport: newTransport(d, dialContext),
 				}
 			}
@@ -168,16 +199,12 @@ func (rtr *Router) setConfig(c config.Toplevel) error {
 
 		// Wrap handler with request size limits middleware
 		limits := GetDomainLimits(d)
-		if logger := rtr.log.Load(); logger != nil {
-			h = WithLimits(d.Name, limits, h, logger.(*slog.Logger))
-		} else {
-			h = WithLimits(d.Name, limits, h, rtr.baseSlog)
-		}
+		h = WithLimits(d.Name, limits, h, log)
 
 		newMap[d.Name] = h
 
 		if d.TLS.Autocert {
-			autocertHosts = append(autocertHosts, d.Name)
+			needsAutocert = true
 		} else {
 			cert, err := tls.LoadX509KeyPair(d.TLS.Cert, d.TLS.Key)
 			if err != nil {
@@ -197,28 +224,46 @@ func (rtr *Router) setConfig(c config.Toplevel) error {
 
 	// Initialize autocert manager if needed
 	var autoMgr *autocert.Manager
-	if len(autocertHosts) > 0 {
-		cache, err := s3cache.New(context.Background(), s3cache.Options{Bucket: c.Autocert.S3Bucket, Prefix: c.Autocert.S3Prefix})
-		if err != nil {
-			return fmt.Errorf("failed to init s3 autocert cache: %w", err)
+	var challenge http.Handler
+	var settings config.Autocert
+	if needsAutocert {
+		if c.Autocert == nil {
+			return errors.New("missing autocert configuration")
 		}
-		autoMgr = &autocert.Manager{
-			Prompt:     autocert.AcceptTOS,
-			HostPolicy: autocert.HostWhitelist(autocertHosts...),
-			Cache:      cache,
-			Email:      c.Autocert.Email,
+		if err := c.Autocert.Valid(); err != nil {
+			return err
 		}
+		settings = *c.Autocert
+		settings.HTTPRedirectCode = 0 // A redirect change does not require a new ACME account.
+		rtr.lock.RLock()
+		if settings == rtr.autoSettings {
+			autoMgr = rtr.autoMgr
+		}
+		rtr.lock.RUnlock()
+		if autoMgr == nil {
+			var cache autocert.Cache
+			if settings.CacheDir != "" {
+				cache = autocert.DirCache(settings.CacheDir)
+			} else {
+				var err error
+				cache, err = s3cache.New(context.Background(), s3cache.Options{Bucket: c.Autocert.S3Bucket, Prefix: c.Autocert.S3Prefix})
+				if err != nil {
+					return fmt.Errorf("failed to init s3 autocert cache: %w", err)
+				}
+			}
+			autoMgr = &autocert.Manager{
+				Prompt:     autocert.AcceptTOS,
+				HostPolicy: rtr.allowAutocert,
+				Cache:      cache,
+				Email:      c.Autocert.Email,
+			}
 
-		if c.Autocert.DirectoryURL != "" {
-			autoMgr.Client = &acme.Client{DirectoryURL: c.Autocert.DirectoryURL}
+			if c.Autocert.DirectoryURL != "" {
+				autoMgr.Client = &acme.Client{DirectoryURL: c.Autocert.DirectoryURL}
+			}
 		}
-	}
-
-	if oldLog := rtr.accessLog.Load(); oldLog != nil {
-		if oldLogger, ok := oldLog.(*lumberjack.Logger); ok && oldLogger != nil {
-			oldLogger.Rotate()
-			oldLogger.Close()
-		}
+		// Register HTTP-01 before exposing the manager to TLS handshakes.
+		challenge = autoMgr.HTTPHandler(nil)
 	}
 
 	lum := &lumberjack.Logger{
@@ -229,29 +274,14 @@ func (rtr *Router) setConfig(c config.Toplevel) error {
 		Compress:   c.Logging.Compress,
 	}
 
-	var filters []logging.LogFilter
-
-	h := rtr.baseSlog.Handler()
-
-	for _, f := range c.Logging.Filters {
-		filter, err := expressions.NewFilter(rtr.baseSlog, f.Name, f.Expression)
-		if err != nil {
-			return fmt.Errorf("can't compile filter expression: %w", err)
-		}
-
-		filters = append(filters, filter.Filter)
-	}
-
-	if len(filters) != 0 {
-		h = logging.NewFilteringHandler(h, filters...)
-	}
-
-	log := slog.New(h)
-
 	rtr.lock.Lock()
 	rtr.routes = newMap
+	rtr.healthDomains = c.Domains
+	rtr.bind = c.Bind
 	rtr.tlsCerts = newCerts
-	rtr.accessLog.Store(lum)
+	oldLog, _ := rtr.accessLog.Swap(lum).(*lumberjack.Logger)
+	rtr.autoSettings = settings
+	rtr.challenge = challenge
 	rtr.log.Store(log)
 	rtr.autoMgr = autoMgr
 	if c.Autocert != nil && c.Autocert.HTTPRedirectCode != 0 {
@@ -260,13 +290,28 @@ func (rtr *Router) setConfig(c config.Toplevel) error {
 		rtr.autocertRedirectCode = http.StatusMovedPermanently
 	}
 	rtr.lock.Unlock()
+	if oldLog != nil {
+		if err := oldLog.Close(); err != nil {
+			log.Warn("close access log", "err", err)
+		}
+	}
+	return nil
+}
 
+func (rtr *Router) allowAutocert(_ context.Context, host string) error {
+	rtr.lock.RLock()
+	defer rtr.lock.RUnlock()
+	if rtr.routes[host] == nil || rtr.tlsCerts[host] != nil {
+		return ErrNoCert
+	}
 	return nil
 }
 
 func (rtr *Router) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	rtr.lock.RLock()
-	cert, ok := rtr.tlsCerts[hello.ServerName]
+	host := strings.TrimSuffix(strings.ToLower(hello.ServerName), ".")
+	cert, ok := rtr.tlsCerts[host]
+	_, configured := rtr.routes[host]
 	auto := rtr.autoMgr
 	rtr.lock.RUnlock()
 
@@ -274,7 +319,7 @@ func (rtr *Router) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate,
 		return cert, nil
 	}
 
-	if auto != nil {
+	if configured && auto != nil {
 		// Delegate to autocert manager for configured hosts
 		return auto.GetCertificate(hello)
 	}
@@ -286,13 +331,15 @@ func (rtr *Router) loadConfig() error {
 	if logger := rtr.log.Load(); logger != nil {
 		logger.(*slog.Logger).Info("reloading config", "fname", rtr.opts.ConfigFname)
 	}
-	var cfg config.Toplevel
-	if err := hclsimple.DecodeFile(rtr.opts.ConfigFname, nil, &cfg); err != nil {
+	cfg, err := config.Load(rtr.opts.ConfigFname)
+	if err != nil {
 		return err
 	}
-
-	if err := cfg.Valid(); err != nil {
-		return err
+	rtr.lock.RLock()
+	bind := rtr.bind
+	rtr.lock.RUnlock()
+	if cfg.Bind != bind {
+		return errors.New("listener changes require a restart")
 	}
 
 	if err := rtr.setConfig(cfg); err != nil {
@@ -306,9 +353,7 @@ func (rtr *Router) loadConfig() error {
 	return nil
 }
 
-func (rtr *Router) backgroundReloadConfig(ctx context.Context) {
-	ch := make(chan os.Signal, 1)
-	signal.Notify(ch, syscall.SIGHUP)
+func (rtr *Router) backgroundReloadConfig(ctx context.Context, ch <-chan os.Signal) {
 
 	for {
 		select {
@@ -343,35 +388,39 @@ func (rtr *Router) HandleHTTP(ctx context.Context, ln net.Listener) error {
 		Handler: rtr.httpHandler(),
 	}
 
-	go func() {
-		<-ctx.Done()
-		srv.Close()
-	}()
+	return serve(ctx, &srv, ln)
+}
 
-	return srv.Serve(ln)
+func requestHost(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return strings.TrimSuffix(strings.ToLower(host), ".")
 }
 
 func (rtr *Router) httpHandler() http.Handler {
-	rtr.lock.RLock()
-	auto := rtr.autoMgr
-	redirectCode := rtr.autocertRedirectCode
-	rtr.lock.RUnlock()
-
-	if auto == nil {
-		return rtr
-	}
-
-	mux := http.NewServeMux()
-	// Serve ACME HTTP-01 challenges
-	mux.Handle("/.well-known/acme-challenge/", auto.HTTPHandler(nil))
-	// Redirect everything else to HTTPS preserving host and path
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := requestHost(r.Host)
+		rtr.lock.RLock()
+		challenge, code := rtr.challenge, rtr.autocertRedirectCode
+		_, configured := rtr.routes[host]
+		rtr.lock.RUnlock()
+		if challenge == nil {
+			rtr.ServeHTTP(w, r)
+			return
+		}
+		if !configured {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/.well-known/acme-challenge/") {
+			challenge.ServeHTTP(w, r)
+			return
+		}
 		u := *r.URL
-		u.Scheme = "https"
-		u.Host = r.Host
-		http.Redirect(w, r, u.String(), redirectCode)
+		u.Scheme, u.Host = "https", host
+		http.Redirect(w, r, u.String(), code)
 	})
-	return mux
 }
 
 func (rtr *Router) HandleHTTPS(ctx context.Context, ln net.Listener) error {
@@ -384,62 +433,37 @@ func (rtr *Router) HandleHTTPS(ctx context.Context, ln net.Listener) error {
 		TLSConfig: tc,
 	}
 
-	go func() {
-		<-ctx.Done()
-		srv.Close()
-	}()
-
 	fingerprint.ApplyTLSFingerprinter(srv)
-
-	return srv.ServeTLS(ln, "", "")
+	return serve(ctx, srv, ln)
 }
 
-func (rtr *Router) ListenAndServeMetrics(ctx context.Context, addr string) error {
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return fmt.Errorf("(metrics) can't bind to tcp %s: %w", addr, err)
-	}
-	defer ln.Close()
-
-	go func() {
-		<-ctx.Done()
-		ln.Close()
-	}()
-
+func (rtr *Router) handleMetrics(ctx context.Context, ln net.Listener) error {
 	mux := http.NewServeMux()
-
 	mux.Handle("/metrics", promhttp.Handler())
 	mux.HandleFunc("/readyz", readyz)
 	mux.HandleFunc("/healthz", healthz)
-
-	if logger := rtr.log.Load(); logger != nil {
-		logger.(*slog.Logger).InfoContext(ctx, "listening", "for", "metrics", "bind", addr)
-	}
-
-	srv := http.Server{
-		Addr:    addr,
-		Handler: mux,
-	}
-
+	backends := &backendHealth{}
+	mux.Handle("/backends", backends)
+	probeCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
 	go func() {
-		<-ctx.Done()
-		srv.Close()
+		defer close(done)
+		backends.run(probeCtx, rtr)
 	}()
-
-	return srv.Serve(ln)
+	err := serve(ctx, &http.Server{Handler: mux}, ln)
+	cancel()
+	<-done
+	return err
 }
 
 func (rtr *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var host = r.Host
-
-	if strings.Contains(host, ":") {
-		host, _, _ = net.SplitHostPort(host)
-	}
+	host := requestHost(r.Host)
 
 	var h http.Handler
 	var ok bool
 
 	ja4hFP := ja4h.JA4H(r)
+	stripClientHeaders(r.Header)
 
 	if logger := rtr.log.Load(); logger != nil {
 		logger.(*slog.Logger).DebugContext(r.Context(), "got request", "method", r.Method, "host", host, "path", r.URL.Path)
@@ -472,13 +496,16 @@ func (rtr *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	m := httpsnoop.CaptureMetrics(h, w, r)
 
-	requestsPerDomain.WithLabelValues(host, r.Method, fmt.Sprint(m.Code)).Inc()
-	responseTime.WithLabelValues(host).Observe(float64(m.Duration.Milliseconds()))
+	requestsPerDomain.WithLabelValues(host, metricMethod(r.Method), fmt.Sprint(m.Code)).Inc()
+	responseTime.WithLabelValues(host).Observe(m.Duration.Seconds())
 
 	if logger := rtr.log.Load(); logger != nil {
 		logger.(*slog.Logger).DebugContext(r.Context(), "request completed", "host", host, "method", r.Method, "response_code", m.Code, "duration_ms", m.Duration.Milliseconds())
 	}
 
+	// Finish writes before a reload retires the old log.
+	rtr.lock.RLock()
+	defer rtr.lock.RUnlock()
 	if accessLog := rtr.accessLog.Load(); accessLog != nil {
 		if logger, ok := accessLog.(*lumberjack.Logger); ok && logger != nil {
 			logging.LogHTTPRequest(logger, r, m.Code, m.Written, m.Duration)

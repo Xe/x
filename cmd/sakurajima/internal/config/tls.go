@@ -22,7 +22,10 @@ type TLS struct {
 func (t TLS) Valid() error {
 	var errs []error
 
-	if t.Cert != "" && t.Autocert {
+	if !t.Autocert && (t.Cert == "" || t.Key == "") {
+		return fmt.Errorf("%w: both cert and key are required", ErrInvalidTLSKeypair)
+	}
+	if (t.Cert != "" || t.Key != "") && t.Autocert {
 		errs = append(errs, ErrCertAndAutocert)
 	}
 

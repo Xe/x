@@ -1,10 +1,12 @@
 bind {
   http    = ":3034"
   https   = ":3035"
-  metrics = ":3036"
+  metrics = "127.0.0.1:3036"
 }
 
 autocert {
+  # For local storage, replace both S3 settings with the following line.
+  # cache_dir = "/var/lib/sakurajima/acme-staging"
   s3_bucket          = "your-cert-bucket"
   s3_prefix          = "sakurajima/certs"
   email              = "your-email@example.com"
@@ -15,6 +17,7 @@ autocert {
 }
 
 logging {
+  # With sakurajima.service, use /var/log/sakurajima/access.log.
   access_log = "./var/access.log"
   compress   = true
 
@@ -38,7 +41,7 @@ domain "sakurajima.local.cetacean.club" {
   }
 
   target        = "http://localhost:3000"
-  health_target = "http://localhost:3036/healthz"
+  health_target = "http://localhost:3000/healthz"
 
   # Optional: Request size limits to prevent DoS attacks
   # If not specified, defaults are: max_request_body=10MB, max_header_size=1MB, max_header_count=100

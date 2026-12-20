@@ -52,10 +52,10 @@ func healthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func readyz(w http.ResponseWriter, r *http.Request) {
-	st, ok := internal.GetHealth("osiris")
+	st, ok := internal.GetHealth("sakurajima")
 	if !ok {
-		slog.ErrorContext(r.Context(), "health service osiris does not exist, file a bug")
-		http.Error(w, "health service osiris does not exist", http.StatusExpectationFailed)
+		slog.ErrorContext(r.Context(), "health service sakurajima does not exist, file a bug")
+		http.Error(w, "health service sakurajima does not exist", http.StatusExpectationFailed)
 		return
 	}
 

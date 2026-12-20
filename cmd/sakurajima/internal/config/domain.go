@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -35,45 +36,37 @@ func DefaultTimeouts() Timeouts {
 }
 
 // Parse parses the human-readable timeout strings into time.Duration values.
-func (t Timeouts) Parse() (dial, responseHeader, idle time.Duration, err error) {
-	if t.Dial == "" && t.ResponseHeader == "" && t.Idle == "" {
-		// Use defaults if no timeouts are specified
-		t = DefaultTimeouts()
+func (t *Timeouts) Parse() (dial, responseHeader, idle time.Duration, err error) {
+	def := DefaultTimeouts()
+	if t == nil {
+		t = &def
 	}
-
-	if t.Dial != "" {
-		dial, err = time.ParseDuration(t.Dial)
-		if err != nil {
-			return 0, 0, 0, fmt.Errorf("dial timeout: %w", err)
-		}
+	dial, err = time.ParseDuration(cmp.Or(t.Dial, def.Dial))
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("invalid dial timeout: %w", err)
 	}
-
-	if t.ResponseHeader != "" {
-		responseHeader, err = time.ParseDuration(t.ResponseHeader)
-		if err != nil {
-			return 0, 0, 0, fmt.Errorf("response header timeout: %w", err)
-		}
+	responseHeader, err = time.ParseDuration(cmp.Or(t.ResponseHeader, def.ResponseHeader))
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("invalid response_header timeout: %w", err)
 	}
-
-	if t.Idle != "" {
-		idle, err = time.ParseDuration(t.Idle)
-		if err != nil {
-			return 0, 0, 0, fmt.Errorf("idle timeout: %w", err)
-		}
+	idle, err = time.ParseDuration(cmp.Or(t.Idle, def.Idle))
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("invalid idle timeout: %w", err)
 	}
-
+	if dial <= 0 || responseHeader <= 0 || idle <= 0 {
+		return 0, 0, 0, errors.New("timeouts must be positive")
+	}
 	return dial, responseHeader, idle, nil
 }
 
 type Domain struct {
-	Name               string   `hcl:"name,label"`
-	TLS                TLS      `hcl:"tls,block"`
-	Target             string   `hcl:"target"`
-	InsecureSkipVerify bool     `hcl:"insecure_skip_verify,optional"`
-	HealthTarget       string   `hcl:"health_target"`
-	AllowPrivateTarget bool     `hcl:"allow_private_target,optional"`
-	Timeouts           Timeouts `hcl:"timeouts,block"`
-	Limits             *Limits  `hcl:"limits,block"`
+	Name               string    `hcl:"name,label"`
+	TLS                TLS       `hcl:"tls,block"`
+	Target             string    `hcl:"target"`
+	InsecureSkipVerify bool      `hcl:"insecure_skip_verify,optional"`
+	HealthTarget       string    `hcl:"health_target"`
+	Timeouts           *Timeouts `hcl:"timeouts,block"`
+	Limits             *Limits   `hcl:"limits,block"`
 }
 
 func (d Domain) Valid() error {
@@ -93,16 +86,6 @@ func (d Domain) Valid() error {
 
 	if err := isURLValid(d.HealthTarget); err != nil {
 		errs = append(errs, fmt.Errorf("health_target has %w %q: %w", ErrInvalidURL, d.HealthTarget, err))
-	}
-
-	// SSRF protection: validate targets don't point to private IPs
-	if !d.AllowPrivateTarget {
-		if err := ValidateURLForSSRF(d.Target); err != nil {
-			errs = append(errs, fmt.Errorf("target SSRF validation failed %q: %w", d.Target, err))
-		}
-		if err := ValidateURLForSSRF(d.HealthTarget); err != nil {
-			errs = append(errs, fmt.Errorf("health_target SSRF validation failed %q: %w", d.HealthTarget, err))
-		}
 	}
 
 	// Validate InsecureSkipVerify is only used with HTTPS targets
@@ -138,7 +121,9 @@ func isURLValid(input string) error {
 
 	switch u.Scheme {
 	case "http", "https", "h2c":
-		// do nothing
+		if u.Hostname() == "" {
+			return fmt.Errorf("%w: missing hostname", ErrInvalidURL)
+		}
 	case "unix":
 		socketPath := strings.TrimPrefix(input, "unix://")
 		if strings.Contains(socketPath, "../") {

@@ -45,6 +45,18 @@ func configFileLocation() string {
 	return filepath.Join(dir, filepath.Base(os.Args[0])+".config")
 }
 
+var customConfig bool
+
+// CustomConfigFile reserves -config for a command that parses its own file
+// format. Call it before HandleStartup to skip flagconfyg for this command.
+func CustomConfigFile(path, usage string) *string {
+	customConfig = true
+	*config = path
+	f := flag.Lookup("config")
+	f.DefValue, f.Usage = path, usage
+	return config
+}
+
 // HandleStartup optionally shows all software licenses or other things.
 // This always loads from the following configuration sources in the following
 // order:
@@ -64,7 +76,7 @@ func HandleStartup() {
 
 	ctx := context.Background()
 
-	if *config != "" {
+	if !customConfig && *config != "" {
 		flagconfyg.CmdParse(ctx, *config)
 	}
 	flag.Parse()

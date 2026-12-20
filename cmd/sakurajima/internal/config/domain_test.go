@@ -238,8 +238,8 @@ func TestTimeoutsParse(t *testing.T) {
 				Dial: "3s",
 			},
 			wantDial:           3 * time.Second,
-			wantResponseHeader: 0, // not specified
-			wantIdle:           0, // not specified
+			wantResponseHeader: 10 * time.Second,
+			wantIdle:           90 * time.Second,
 			wantErr:            false,
 		},
 		{
@@ -266,6 +266,8 @@ func TestTimeoutsParse(t *testing.T) {
 			wantIdle:           2 * time.Minute,
 			wantErr:            false,
 		},
+		{name: "zero timeout", input: Timeouts{Idle: "0s"}, wantErr: true},
+		{name: "negative timeout", input: Timeouts{ResponseHeader: "-1s"}, wantErr: true},
 		{
 			name: "invalid dial timeout",
 			input: Timeouts{
@@ -313,6 +315,16 @@ func TestTimeoutsParse(t *testing.T) {
 
 			if idle != tt.wantIdle {
 				t.Errorf("Idle timeout = %v, want %v", idle, tt.wantIdle)
+			}
+		})
+	}
+}
+
+func TestMissingTargetHost(t *testing.T) {
+	for _, target := range []string{"http://", "https://:443", "h2c:///path"} {
+		t.Run(target, func(t *testing.T) {
+			if !errors.Is(isURLValid(target), ErrInvalidURL) {
+				t.Error("expected missing hostname error")
 			}
 		})
 	}

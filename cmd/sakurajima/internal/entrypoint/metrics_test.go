@@ -12,7 +12,7 @@ import (
 func TestHealthz(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(healthz))
 
-	internal.SetHealth("osiris", healthv1.HealthCheckResponse_NOT_SERVING)
+	internal.SetHealth("sakurajima", healthv1.HealthCheckResponse_NOT_SERVING)
 
 	resp, err := srv.Client().Get(srv.URL)
 	if err != nil {
@@ -24,7 +24,7 @@ func TestHealthz(t *testing.T) {
 		t.Errorf("wanted not ready but got %d", resp.StatusCode)
 	}
 
-	internal.SetHealth("osiris", healthv1.HealthCheckResponse_SERVING)
+	internal.SetHealth("sakurajima", healthv1.HealthCheckResponse_SERVING)
 
 	resp, err = srv.Client().Get(srv.URL)
 	if err != nil {
@@ -40,7 +40,7 @@ func TestHealthz(t *testing.T) {
 func TestReadyz(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(readyz))
 
-	internal.SetHealth("osiris", healthv1.HealthCheckResponse_NOT_SERVING)
+	internal.SetHealth("sakurajima", healthv1.HealthCheckResponse_NOT_SERVING)
 
 	resp, err := srv.Client().Get(srv.URL)
 	if err != nil {
@@ -52,7 +52,7 @@ func TestReadyz(t *testing.T) {
 		t.Errorf("wanted not ready but got %d", resp.StatusCode)
 	}
 
-	internal.SetHealth("osiris", healthv1.HealthCheckResponse_SERVING)
+	internal.SetHealth("sakurajima", healthv1.HealthCheckResponse_SERVING)
 
 	resp, err = srv.Client().Get(srv.URL)
 	if err != nil {
@@ -66,7 +66,7 @@ func TestReadyz(t *testing.T) {
 }
 
 func TestReadyzMissingHealthService(t *testing.T) {
-	// Test that readyz returns StatusExpectationFailed when osiris is not registered
+	// Test that readyz returns StatusExpectationFailed when sakurajima is not registered
 	// We can't easily clear the health server state between tests, so we'll
 	// just verify the code path by checking that if we query a service that
 	// doesn't exist, GetHealth returns (UNKNOWN, false).
@@ -80,11 +80,11 @@ func TestReadyzMissingHealthService(t *testing.T) {
 		t.Errorf("GetHealth for non-existent service should return UNKNOWN, got %v", status)
 	}
 
-	// The readyz handler will return StatusExpectationFailed if "osiris" is not found
+	// The readyz handler will return StatusExpectationFailed if "sakurajima" is not found
 	// Since we can't reliably clear the state, we'll skip the full HTTP test
-	// if osiris is already registered
-	if _, ok := internal.GetHealth("osiris"); ok {
-		t.Skip("osiris health service already registered, skipping HTTP test")
+	// if sakurajima is already registered
+	if _, ok := internal.GetHealth("sakurajima"); ok {
+		t.Skip("sakurajima health service already registered, skipping HTTP test")
 	}
 
 	srv := httptest.NewServer(http.HandlerFunc(readyz))
