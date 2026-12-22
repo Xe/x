@@ -31,16 +31,12 @@ const (
 // WithLimits wraps an http.Handler with request size limits middleware.
 func WithLimits(domain string, limits config.Limits, h http.Handler, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		maxBodySize := limits.MaxRequestBodyBytes()
-		maxHeaderSize := limits.MaxHeaderSizeBytes()
-		maxHeaderCount := limits.MaxHeaderCountValue()
-
 		// Check header count
-		if len(r.Header) > maxHeaderCount {
+		if len(r.Header) > limits.MaxHeaderCount {
 			log.LogAttrs(r.Context(), slog.LevelWarn, "request rejected: too many headers",
 				slog.String("domain", domain),
 				slog.Int("header_count", len(r.Header)),
-				slog.Int("max_header_count", maxHeaderCount),
+				slog.Int("max_header_count", limits.MaxHeaderCount),
 			)
 			requestsRejectedByLimits.WithLabelValues(domain, string(limitReasonTooManyHeaders)).Inc()
 			http.Error(w, "Too Many Headers", http.StatusRequestHeaderFieldsTooLarge)
@@ -49,11 +45,11 @@ func WithLimits(domain string, limits config.Limits, h http.Handler, log *slog.L
 
 		// Check header size (approximate)
 		headerSize := headerSizeBytes(r)
-		if headerSize > maxHeaderSize {
+		if headerSize > limits.MaxHeaderSize {
 			log.LogAttrs(r.Context(), slog.LevelWarn, "request rejected: headers too large",
 				slog.String("domain", domain),
 				slog.Int64("header_size", headerSize),
-				slog.Int64("max_header_size", maxHeaderSize),
+				slog.Int64("max_header_size", limits.MaxHeaderSize),
 			)
 			requestsRejectedByLimits.WithLabelValues(domain, string(limitReasonHeadersTooLarge)).Inc()
 			http.Error(w, "Request Header Fields Too Large", http.StatusRequestHeaderFieldsTooLarge)
@@ -63,11 +59,11 @@ func WithLimits(domain string, limits config.Limits, h http.Handler, log *slog.L
 		// Limit request body size
 		// We use MaxBytesReader which will return an error if the body exceeds the limit
 		// We need to wrap the body before passing to the handler
-		if r.Body != nil && r.ContentLength > maxBodySize {
+		if r.Body != nil && r.ContentLength > limits.MaxRequestBody {
 			log.LogAttrs(r.Context(), slog.LevelWarn, "request rejected: request body too large",
 				slog.String("domain", domain),
 				slog.Int64("content_length", r.ContentLength),
-				slog.Int64("max_body_size", maxBodySize),
+				slog.Int64("max_body_size", limits.MaxRequestBody),
 			)
 			requestsRejectedByLimits.WithLabelValues(domain, string(limitReasonRequestBodyTooLarge)).Inc()
 			http.Error(w, "Payload Too Large", http.StatusRequestEntityTooLarge)
@@ -76,7 +72,7 @@ func WithLimits(domain string, limits config.Limits, h http.Handler, log *slog.L
 
 		if r.Body != nil {
 			// Limit the body size - this will cause Read to return an error if exceeded
-			r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
+			r.Body = http.MaxBytesReader(w, r.Body, limits.MaxRequestBody)
 		}
 
 		h.ServeHTTP(w, r)

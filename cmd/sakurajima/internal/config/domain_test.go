@@ -2,319 +2,179 @@ package config
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
 )
 
-func TestDomainValid(t *testing.T) {
-	for _, tt := range []struct {
-		name        string
-		input       Domain
-		err         error
-		errContains string
-	}{
-		{
-			name: "simple happy path",
-			input: Domain{
-				Name: "anubis.techaro.lol",
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "http://localhost:3000",
-				HealthTarget: "http://localhost:9091/healthz",
-			},
-		},
-		{
-			name: "invalid domain name",
-			input: Domain{
-				Name: "\uFFFD.techaro.lol",
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "http://localhost:3000",
-				HealthTarget: "http://localhost:9091/healthz",
-			},
-			err: ErrInvalidDomainName,
-		},
-		{
-			name: "invalid tls config",
-			input: Domain{
-				Name: "anubis.techaro.lol",
-				TLS: TLS{
-					Cert: "./testdata/tls/invalid.crt",
-					Key:  "./testdata/tls/invalid.key",
-				},
-				Target:       "http://localhost:3000",
-				HealthTarget: "http://localhost:9091/healthz",
-			},
-			err: ErrInvalidDomainTLSConfig,
-		},
-		{
-			name: "invalid URL",
-			input: Domain{
-				Name: "anubis.techaro.lol",
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "file://[::1:3000",
-				HealthTarget: "file://[::1:9091/healthz",
-			},
-			err: ErrInvalidURL,
-		},
-		{
-			name: "wrong URL scheme",
-			input: Domain{
-				Name: "anubis.techaro.lol",
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "file://localhost:3000",
-				HealthTarget: "file://localhost:9091/healthz",
-			},
-			err: ErrInvalidURLScheme,
-		},
-		{
-			name: "insecure_skip_verify with https target",
-			input: Domain{
-				Name:               "anubis.techaro.lol",
-				InsecureSkipVerify: true,
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "https://localhost:3000",
-				HealthTarget: "http://localhost:9091/healthz",
-			},
-		},
-		{
-			name: "insecure_skip_verify with http target",
-			input: Domain{
-				Name:               "anubis.techaro.lol",
-				InsecureSkipVerify: true,
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "http://localhost:3000",
-				HealthTarget: "http://localhost:9091/healthz",
-			},
-			errContains: "insecure_skip_verify is only valid for https:// targets",
-		},
-		{
-			name: "insecure_skip_verify with h2c target",
-			input: Domain{
-				Name:               "anubis.techaro.lol",
-				InsecureSkipVerify: true,
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "h2c://localhost:3000",
-				HealthTarget: "http://localhost:9091/healthz",
-			},
-			errContains: "insecure_skip_verify is only valid for https:// targets",
-		},
-		{
-			name: "insecure_skip_verify with unix target",
-			input: Domain{
-				Name:               "anubis.techaro.lol",
-				InsecureSkipVerify: true,
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "unix://.sock",
-				HealthTarget: "http://localhost:9091/healthz",
-			},
-			errContains: "insecure_skip_verify is only valid for https:// targets",
-		},
-		{
-			name: "unix socket path traversal attack",
-			input: Domain{
-				Name: "anubis.techaro.lol",
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "unix://../../../etc/passwd",
-				HealthTarget: "http://localhost:9091/healthz",
-			},
-			err: ErrInvalidURLScheme,
-		},
-		{
-			name: "unix socket empty path",
-			input: Domain{
-				Name: "anubis.techaro.lol",
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "unix://",
-				HealthTarget: "http://localhost:9091/healthz",
-			},
-			err: ErrInvalidURLScheme,
-		},
-		{
-			name: "unix socket valid path",
-			input: Domain{
-				Name: "anubis.techaro.lol",
-				TLS: TLS{
-					Cert: "./testdata/tls/selfsigned.crt",
-					Key:  "./testdata/tls/selfsigned.key",
-				},
-				Target:       "unix:///var/run/app.sock",
-				HealthTarget: "http://localhost:9091/healthz",
-			},
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			err := tt.input.Valid()
-			if tt.err != nil {
-				if !errors.Is(err, tt.err) {
-					t.Logf("want: %v", tt.err)
-					t.Logf("got:  %v", err)
-					t.Error("got wrong error from validation function")
-				} else {
-					t.Log(err)
-				}
-			} else if tt.errContains != "" {
-				if err == nil {
-					t.Errorf("expected error containing %q, got nil", tt.errContains)
-				} else if !strings.Contains(err.Error(), tt.errContains) {
-					t.Logf("want error containing: %v", tt.errContains)
-					t.Logf("got:  %v", err)
-					t.Error("got wrong error from validation function")
-				} else {
-					t.Log(err)
-				}
-			} else {
-				if err != nil {
-					t.Logf("want: nil")
-					t.Logf("got:  %v", err)
-					t.Error("got unexpected error from validation function")
-				}
-			}
-		})
+func TestDecodeDomain(t *testing.T) {
+	const (
+		host     = "anubis.techaro.lol"
+		target   = "http://localhost:3000"
+		health   = "http://localhost:9091/healthz"
+		upstream = `target = "` + target + "\"\n"
+		check    = `health_target = "` + health + "\"\n"
+		auto     = "tls { autocert = true }\n"
+		skip     = "insecure_skip_verify = true"
+		basic    = upstream + check + auto
+		badPair  = `cert = "./testdata/tls/invalid.crt"
+key = "./testdata/tls/invalid.key"`
+	)
+	base := Domain{Name: host, Target: target, HealthTarget: health, TLS: TLS{Autocert: true}}
+	manual := base
+	manual.TLS = TLS{Cert: "./testdata/tls/selfsigned.crt", Key: "./testdata/tls/selfsigned.key"}
+	https := base
+	https.Target = "https://localhost:3000"
+	https.InsecureSkipVerify = true
+	socket := base
+	socket.Target = "unix:///var/run/app.sock"
+	full := base
+	full.Name = "xn--bcher-kva.example"
+	full.Timeouts = &Timeouts{Dial: time.Second, ResponseHeader: 10 * time.Second, Idle: 90 * time.Second}
+	full.Limits = &Limits{MaxRequestBody: 10 << 20, MaxHeaderSize: 1 << 20, MaxHeaderCount: 42}
+
+	type diagnostic struct {
+		summary, subject string
 	}
-}
-
-func TestTimeoutsParse(t *testing.T) {
 	for _, tt := range []struct {
-		name               string
-		input              Timeouts
-		wantDial           time.Duration
-		wantResponseHeader time.Duration
-		wantIdle           time.Duration
-		wantErr            bool
+		name  string
+		label string
+		body  string
+		want  Domain
+		diags []diagnostic
 	}{
 		{
-			name: "all timeouts specified",
-			input: Timeouts{
-				Dial:           "5s",
-				ResponseHeader: "10s",
-				Idle:           "90s",
-			},
-			wantDial:           5 * time.Second,
-			wantResponseHeader: 10 * time.Second,
-			wantIdle:           90 * time.Second,
-			wantErr:            false,
+			name: "manual certificate",
+			body: upstream + check + `tls {
+				cert = "./testdata/tls/selfsigned.crt"
+				key = "./testdata/tls/selfsigned.key"
+			}`,
+			want: manual,
+		},
+		{name: "omitted optional blocks", body: basic, want: base},
+		{
+			name:  "normalized label and optional blocks",
+			label: `"B\u00fccher.Example."`,
+			body: basic + `timeouts { dial = "1s" }
+limits { max_header_count = 42 }`,
+			want: full,
 		},
 		{
-			name:               "no timeouts specified - uses defaults",
-			input:              Timeouts{},
-			wantDial:           5 * time.Second,
-			wantResponseHeader: 10 * time.Second,
-			wantIdle:           90 * time.Second,
-			wantErr:            false,
+			name:  "invalid domain name",
+			label: `"\uFFFD.techaro.lol"`, body: basic,
+			diags: []diagnostic{{InvalidDomainName, `"\uFFFD.techaro.lol"`}},
+		},
+		{name: "empty domain name", label: `""`, body: basic, diags: []diagnostic{{InvalidDomainName, `""`}}},
+		{
+			name:  "invalid TLS pair",
+			body:  upstream + check + "tls {\n" + badPair + "\n}",
+			diags: []diagnostic{{InvalidTLSKeypair, badPair}},
 		},
 		{
-			name: "partial timeouts specified",
-			input: Timeouts{
-				Dial: "3s",
-			},
-			wantDial:           3 * time.Second,
-			wantResponseHeader: 10 * time.Second,
-			wantIdle:           90 * time.Second,
-			wantErr:            false,
+			name: "malformed URLs skip verification check",
+			body: auto + `target = "file://[::1:3000"
+health_target = "file://[::1:9091/healthz"
+insecure_skip_verify = true`,
+			diags: []diagnostic{{InvalidURL, `"file://[::1:3000"`}, {InvalidURL, `"file://[::1:9091/healthz"`}},
 		},
 		{
-			name: "milliseconds",
-			input: Timeouts{
-				Dial:           "500ms",
-				ResponseHeader: "1000ms",
-				Idle:           "30000ms",
-			},
-			wantDial:           500 * time.Millisecond,
-			wantResponseHeader: 1000 * time.Millisecond,
-			wantIdle:           30000 * time.Millisecond,
-			wantErr:            false,
+			name: "unsupported URL schemes",
+			body: auto + `target = "file://localhost:3000"
+health_target = "file://localhost:9091/healthz"`,
+			diags: []diagnostic{{InvalidURL, `"file://localhost:3000"`}, {InvalidURL, `"file://localhost:9091/healthz"`}},
 		},
 		{
-			name: "mixed duration units",
-			input: Timeouts{
-				Dial:           "100ms",
-				ResponseHeader: "5s",
-				Idle:           "2m",
-			},
-			wantDial:           100 * time.Millisecond,
-			wantResponseHeader: 5 * time.Second,
-			wantIdle:           2 * time.Minute,
-			wantErr:            false,
+			name: "HTTPS allows insecure_skip_verify",
+			body: check + auto + `target = "https://localhost:3000"
+insecure_skip_verify = true`,
+			want: https,
 		},
-		{name: "zero timeout", input: Timeouts{Idle: "0s"}, wantErr: true},
-		{name: "negative timeout", input: Timeouts{ResponseHeader: "-1s"}, wantErr: true},
+		{name: "HTTP rejects insecure_skip_verify", body: basic + skip, diags: []diagnostic{{InvalidTLSVerification, skip}}},
 		{
-			name: "invalid dial timeout",
-			input: Timeouts{
-				Dial: "invalid",
-			},
-			wantErr: true,
+			name: "h2c rejects insecure_skip_verify",
+			body: check + auto + `target = "h2c://localhost:3000"
+insecure_skip_verify = true`,
+			diags: []diagnostic{{InvalidTLSVerification, skip}},
 		},
 		{
-			name: "invalid response header timeout",
-			input: Timeouts{
-				ResponseHeader: "foo",
-			},
-			wantErr: true,
+			name: "unix rejects insecure_skip_verify",
+			body: check + auto + `target = "unix://.sock"
+insecure_skip_verify = true`,
+			diags: []diagnostic{{InvalidTLSVerification, skip}},
 		},
 		{
-			name: "invalid idle timeout",
-			input: Timeouts{
-				Idle: "bar",
-			},
-			wantErr: true,
+			name:  "unix socket traversal",
+			body:  check + auto + `target = "unix://../../../etc/passwd"`,
+			diags: []diagnostic{{InvalidURL, `"unix://../../../etc/passwd"`}},
+		},
+		{
+			name:  "empty socket path",
+			body:  check + auto + `target = "unix://"`,
+			diags: []diagnostic{{InvalidURL, `"unix://"`}},
+		},
+		{name: "valid socket", body: check + auto + `target = "unix:///var/run/app.sock"`, want: socket},
+		{name: "missing target", body: check + auto + skip, diags: []diagnostic{{"Missing required argument", ""}}},
+		{name: "missing health target", body: upstream + auto, diags: []diagnostic{{"Missing required argument", ""}}},
+		{name: "missing TLS", body: upstream + check, diags: []diagnostic{{InvalidMissingTLSBlock, ""}}},
+		{name: "duplicate TLS", body: basic + auto, diags: []diagnostic{{"Duplicate tls block", "tls"}}},
+		{name: "duplicate limits", body: basic + "limits {}\nlimits {}", diags: []diagnostic{{"Duplicate limits block", "limits"}}},
+		{name: "duplicate timeouts", body: basic + "timeouts {}\ntimeouts {}", diags: []diagnostic{{"Duplicate timeouts block", "timeouts"}}},
+		{
+			name: "independent child errors",
+			body: basic + `limits { max_header_count = -1 }
+timeouts { idle = "0s" }`,
+			diags: []diagnostic{{InvalidMaxHeaderCount, "-1"}, {InvalidDuration, `"0s"`}},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			dial, responseHeader, idle, err := tt.input.Parse()
-
-			if tt.wantErr {
-				if err == nil {
-					t.Error("expected error but got none")
+			label := tt.label
+			if label == "" {
+				label = `"` + host + `"`
+			}
+			filename := t.Name() + "/domain.hcl"
+			src := "domain " + label + " {\n" + tt.body + "\n}"
+			file, diags := hclsyntax.ParseConfig([]byte(src), filename, hcl.InitialPos)
+			if diags.HasErrors() {
+				t.Fatal(diags)
+			}
+			content, diags := file.Body.Content(&hcl.BodySchema{
+				Blocks: []hcl.BlockHeaderSchema{{Type: "domain", LabelNames: []string{"name"}}},
+			})
+			if diags.HasErrors() || len(content.Blocks) != 1 {
+				t.Fatalf("expected one domain block, got %d: %v", len(content.Blocks), diags)
+			}
+			block := content.Blocks[0]
+			var decoder snapshotDecoder
+			got, diags := decoder.decodeDomain(block)
+			if len(diags) != len(tt.diags) {
+				t.Fatalf("got %d diagnostics, want %d: %v", len(diags), len(tt.diags), diags)
+			}
+			for i, want := range tt.diags {
+				d := diags[i]
+				if d.Severity != hcl.DiagError || d.Summary != want.summary {
+					t.Errorf("diagnostic %d: got %v, want error %q", i, d, want.summary)
 				}
-				return
+				if d.Subject == nil || d.Subject.Filename != filename {
+					t.Fatalf("diagnostic %d: expected subject in %s, got %v", i, filename, d.Subject)
+				}
+				if want.subject == "" {
+					if *d.Subject != block.Body.MissingItemRange() {
+						t.Errorf("expected body insertion point, got %v", d.Subject)
+					}
+					continue
+				}
+				// Duplicate blocks must point at the second occurrence.
+				start := strings.LastIndex(src, want.subject)
+				if start < 0 || d.Subject.Start.Byte != start || d.Subject.End.Byte != start+len(want.subject) {
+					t.Errorf("diagnostic %d: got %v, want %q at byte %d", i, d.Subject, want.subject, start)
+				}
 			}
-
-			if err != nil {
-				t.Errorf("unexpected error: %v", err)
-				return
-			}
-
-			if dial != tt.wantDial {
-				t.Errorf("Dial timeout = %v, want %v", dial, tt.wantDial)
-			}
-
-			if responseHeader != tt.wantResponseHeader {
-				t.Errorf("ResponseHeader timeout = %v, want %v", responseHeader, tt.wantResponseHeader)
-			}
-
-			if idle != tt.wantIdle {
-				t.Errorf("Idle timeout = %v, want %v", idle, tt.wantIdle)
+			if len(diags) == 0 && !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %+v, want %+v", got, tt.want)
 			}
 		})
 	}

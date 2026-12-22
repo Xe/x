@@ -2,6 +2,7 @@ package entrypoint
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +12,6 @@ import (
 	"testing"
 
 	"golang.org/x/crypto/acme/autocert"
-	"within.website/x/cmd/sakurajima/internal/config"
 )
 
 func TestDomainDirectoryReload(t *testing.T) {
@@ -38,11 +38,7 @@ logging { access_log = "/dev/null" }
 }
 `
 	write(path, base)
-	cfg, err := config.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	router := newRouter(t, cfg)
+	router := newRouter(t, loadConfig(t, path))
 	router.opts.ConfigFname = path
 	handler := router.httpHandler()
 	check := func(host string, status int) {
@@ -64,7 +60,7 @@ logging { access_log = "/dev/null" }
 	write(b, fmt.Sprintf(domain, "b.example.org"))
 	write(a, fmt.Sprintf(domain, "A.example.org."))
 	write(a+".bak", "ignored")
-	if err := router.loadConfig(); err == nil || !strings.Contains(err.Error(), "autocert block required") {
+	if err := router.loadConfig(); !errors.Is(err, errInvalidConfig) {
 		t.Fatalf("missing cache: %v", err)
 	}
 	main := base + fmt.Sprintf("autocert { cache_dir = %q }\n", filepath.Join(root, "cache"))
@@ -85,7 +81,7 @@ logging { access_log = "/dev/null" }
 	if err := cache.Put(t.Context(), "test", []byte("stored")); err != nil {
 		t.Fatal(err)
 	}
-	restarted := newRouter(t, mustLoadConfig(t, path))
+	restarted := newRouter(t, loadConfig(t, path))
 	if data, err := restarted.autoMgr.Cache.Get(t.Context(), "test"); err != nil || string(data) != "stored" {
 		t.Fatalf("read cache: %s %v", data, err)
 	}
@@ -118,13 +114,4 @@ logging { access_log = "/dev/null" }
 		t.Fatal(err)
 	}
 	check("a.example.org", 404)
-}
-
-func mustLoadConfig(t *testing.T, path string) config.Toplevel {
-	t.Helper()
-	cfg, err := config.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cfg
 }

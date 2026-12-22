@@ -13,23 +13,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hashicorp/hcl/v2/hclsimple"
 	"within.website/x/cmd/sakurajima/internal/config"
 )
 
 func loadConfig(t *testing.T, fname string) config.Toplevel {
 	t.Helper()
 
-	var cfg config.Toplevel
-	if err := hclsimple.DecodeFile(fname, nil, &cfg); err != nil {
-		t.Fatalf("can't read configuration file %s: %v", fname, err)
+	result := config.Load(fname)
+	if result.Diagnostics.HasErrors() {
+		result.WriteDiagnostics(os.Stderr, false)
+		t.Fatalf("invalid configuration: %s", fname)
 	}
-
-	if err := cfg.Valid(); err != nil {
-		t.Errorf("configuration file %s is invalid: %v", "./testdata/selfsigned.hcl", err)
-	}
-
-	return cfg
+	return result.Config
 }
 
 func newRouter(t *testing.T, cfg config.Toplevel) *Router {

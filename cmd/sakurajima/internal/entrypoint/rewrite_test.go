@@ -84,7 +84,7 @@ func TestH2CHeaderTimeout(t *testing.T) {
 		case <-time.After(2 * time.Second):
 		}
 	}))
-	rp, err := newH2CReverseProxy(mustParseURL(srv.URL), config.Domain{Timeouts: &config.Timeouts{ResponseHeader: "100ms"}})
+	rp, err := newH2CReverseProxy(mustParseURL(srv.URL), config.Domain{Timeouts: &config.Timeouts{ResponseHeader: 100 * time.Millisecond}})
 	if err != nil {
 		t.Fatal(err)
 	}

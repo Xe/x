@@ -1,6 +1,7 @@
 package entrypoint
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -86,16 +87,24 @@ type Router struct {
 	autocertRedirectCode int
 }
 
-// newTransport creates an http.Transport with the configured timeout values.
-// The error from Timeouts.Parse() is ignored because the domain configuration
-// is validated during config loading, so timeouts are guaranteed to be valid.
+func domainTimeouts(d config.Domain) config.Timeouts {
+	if d.Timeouts == nil {
+		return config.DefaultTimeouts()
+	}
+	return config.Timeouts{
+		Dial:           cmp.Or(d.Timeouts.Dial, config.DefaultDialTimeout),
+		ResponseHeader: cmp.Or(d.Timeouts.ResponseHeader, config.DefaultResponseHeaderTimeout),
+		Idle:           cmp.Or(d.Timeouts.Idle, config.DefaultIdleTimeout),
+	}
+}
+
 func newTransport(d config.Domain, dialContext func(context.Context, string, string) (net.Conn, error)) *http.Transport {
-	dialTimeout, responseHeaderTimeout, idleTimeout, _ := d.Timeouts.Parse()
+	timeouts := domainTimeouts(d)
 
 	transport := &http.Transport{
-		TLSHandshakeTimeout:   dialTimeout,
-		ResponseHeaderTimeout: responseHeaderTimeout,
-		IdleConnTimeout:       idleTimeout,
+		TLSHandshakeTimeout:   timeouts.Dial,
+		ResponseHeaderTimeout: timeouts.ResponseHeader,
+		IdleConnTimeout:       timeouts.Idle,
 		MaxIdleConnsPerHost:   100,
 	}
 
@@ -103,7 +112,7 @@ func newTransport(d config.Domain, dialContext func(context.Context, string, str
 	if dialContext != nil {
 		transport.DialContext = dialContext
 	} else {
-		dialer := &net.Dialer{Timeout: dialTimeout}
+		dialer := &net.Dialer{Timeout: timeouts.Dial}
 		transport.DialContext = dialer.DialContext
 	}
 
@@ -158,7 +167,7 @@ func (rtr *Router) setConfig(c config.Toplevel) error {
 					}
 					slog.Warn("SECURITY WARNING: TLS certificate verification disabled",
 						"domain", d.Name,
-						"target", d.Target,
+						"target", u.Host,
 						"risk", "Man-in-the-Middle attacks possible")
 					transport.TLSClientConfig = &tls.Config{
 						InsecureSkipVerify: true,
@@ -181,8 +190,8 @@ func (rtr *Router) setConfig(c config.Toplevel) error {
 					domainErrs = append(domainErrs, fmt.Errorf("unix socket path must be absolute: %s", socketPath))
 					break
 				}
-				dialTimeout, _, _, _ := d.Timeouts.Parse()
-				dialer := &net.Dialer{Timeout: dialTimeout}
+				timeouts := domainTimeouts(d)
+				dialer := &net.Dialer{Timeout: timeouts.Dial}
 				dialContext := func(ctx context.Context, _, _ string) (net.Conn, error) {
 					return dialer.DialContext(ctx, "unix", socketPath)
 				}
@@ -230,10 +239,19 @@ func (rtr *Router) setConfig(c config.Toplevel) error {
 		if c.Autocert == nil {
 			return errors.New("missing autocert configuration")
 		}
-		if err := c.Autocert.Valid(); err != nil {
-			return err
-		}
 		settings = *c.Autocert
+		// NewRouter also accepts configurations constructed directly in Go.
+		if (settings.CacheDir == "") == (settings.S3Bucket == "") {
+			return errors.New("autocert requires exactly one storage backend")
+		}
+		if settings.CacheDir != "" && (!filepath.IsAbs(settings.CacheDir) || settings.S3Prefix != "") {
+			return errors.New("local autocert storage requires an absolute cache directory and no S3 prefix")
+		}
+		switch settings.HTTPRedirectCode {
+		case 0, http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		default:
+			return errors.New("invalid autocert redirect code")
+		}
 		settings.HTTPRedirectCode = 0 // A redirect change does not require a new ACME account.
 		rtr.lock.RLock()
 		if settings == rtr.autoSettings {
@@ -331,7 +349,7 @@ func (rtr *Router) loadConfig() error {
 	if logger := rtr.log.Load(); logger != nil {
 		logger.(*slog.Logger).Info("reloading config", "fname", rtr.opts.ConfigFname)
 	}
-	cfg, err := config.Load(rtr.opts.ConfigFname)
+	cfg, err := loadServiceConfig(rtr.opts.ConfigFname, rtr.baseSlog)
 	if err != nil {
 		return err
 	}

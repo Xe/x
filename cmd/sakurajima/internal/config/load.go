@@ -3,48 +3,81 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/hashicorp/hcl/v2/hclsimple"
-	"golang.org/x/net/idna"
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclparse"
 )
 
-// Load reads a complete snapshot. Only the main file can set global options.
-func Load(filename string) (Toplevel, error) {
-	var cfg Toplevel
-	if err := hclsimple.DecodeFile(filename, nil, &cfg); err != nil {
-		return Toplevel{}, fmt.Errorf("read %s: %w", filename, err)
-	}
-	dir := strings.TrimSuffix(filename, filepath.Ext(filename)) + ".d"
-	files, err := os.ReadDir(dir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return Toplevel{}, fmt.Errorf("read domain directory: %w", err)
-	}
-	for _, file := range files {
-		if file.IsDir() || filepath.Ext(file.Name()) != ".hcl" {
-			continue
+type Result struct {
+	Config      Toplevel
+	Files       map[string]*hcl.File
+	Diagnostics hcl.Diagnostics
+}
+
+// WriteDiagnostics renders the original source excerpts for this snapshot.
+func (r Result) WriteDiagnostics(w io.Writer, color bool) error {
+	return hcl.NewDiagnosticTextWriter(w, r.Files, 0, color).WriteDiagnostics(r.Diagnostics)
+}
+
+// Load reads the main configuration followed by its .d fragments in lexical order.
+// Config is zero on errors. Files remains available for rendering diagnostics.
+func Load(filename string) Result {
+	parser := hclparse.NewParser()
+	var decoder snapshotDecoder
+	var diags hcl.Diagnostics
+
+	loadFile := func(path string, main bool) {
+		ext := strings.ToLower(filepath.Ext(path))
+		if ext != ".hcl" && ext != ".json" {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  "Unsupported configuration file format",
+				Detail:   fmt.Sprintf("Expected a .hcl or .json file, got %q.", path),
+			})
+			return
 		}
-		path := filepath.Join(dir, file.Name())
-		var fragment struct {
-			Domains []Domain `hcl:"domain,block"`
-		}
-		if err := hclsimple.DecodeFile(path, nil, &fragment); err != nil {
-			return Toplevel{}, fmt.Errorf("read %s: %w", path, err)
-		}
-		cfg.Domains = append(cfg.Domains, fragment.Domains...)
-	}
-	for i, d := range cfg.Domains {
-		host, err := idna.Lookup.ToASCII(d.Name)
+
+		// Read once and retain the underlying OS error for diagnostics.
+		src, err := os.ReadFile(path)
 		if err != nil {
-			return Toplevel{}, fmt.Errorf("%w %q: %w", ErrInvalidDomainName, d.Name, err)
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError, Summary: "Failed to read file", Detail: err.Error(),
+			})
+			return
 		}
-		cfg.Domains[i].Name = strings.TrimSuffix(host, ".")
+		parse := parser.ParseHCL
+		if ext == ".json" {
+			parse = parser.ParseJSON
+		}
+		file, d := parse(src, path)
+		diags = append(diags, d...)
+		if !d.HasErrors() {
+			diags = append(diags, decoder.decodeToplevel(file.Body, main)...)
+		}
 	}
-	if err := cfg.Valid(); err != nil {
-		return Toplevel{}, fmt.Errorf("validate %s: %w", filename, err)
+
+	loadFile(filename, true)
+	dir := strings.TrimSuffix(filename, filepath.Ext(filename)) + ".d"
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		diags = append(diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError, Summary: "Failed to read domain directory", Detail: err.Error(),
+		})
 	}
-	return cfg, nil
+	for _, entry := range entries {
+		if !entry.IsDir() && filepath.Ext(entry.Name()) == ".hcl" {
+			loadFile(filepath.Join(dir, entry.Name()), false)
+		}
+	}
+	diags = append(diags, decoder.validateSnapshot()...)
+	result := Result{Files: parser.Files(), Diagnostics: diags}
+	if !diags.HasErrors() {
+		result.Config = decoder.config
+	}
+	return result
 }

@@ -1,97 +1,130 @@
 package config
 
 import (
-	"errors"
 	"fmt"
+	"strings"
+
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/gohcl"
 )
 
-var (
-	ErrInvalidMaxRequestBody = errors.New("invalid max_request_body value")
-	ErrInvalidMaxHeaderSize  = errors.New("invalid max_header_size value")
-	ErrInvalidMaxHeaderCount = errors.New("invalid max_header_count value")
+const (
+	InvalidMaxHeaderCount = "Invalid maximum header count"
+	InvalidByteSize       = "Invalid byte size"
+
+	DefaultMaxRequestBody int64 = 10 << 20
+	DefaultMaxHeaderSize  int64 = 1 << 20
+	DefaultMaxHeaderCount       = 100
 )
+
+var limitsSchema = &hcl.BodySchema{
+	Attributes: []hcl.AttributeSchema{
+		{Name: "max_request_body"},
+		{Name: "max_header_size"},
+		{Name: "max_header_count"},
+	},
+}
+
+func decodeLimits(block *hcl.Block) (Limits, hcl.Diagnostics) {
+	result := DefaultLimits()
+
+	content, diags := block.Body.Content(limitsSchema)
+
+	decodeSize := func(name string, def int64) int64 {
+		attr, ok := content.Attributes[name]
+		if !ok {
+			return def
+		}
+
+		var raw string
+		d := gohcl.DecodeExpression(attr.Expr, nil, &raw)
+		diags = append(diags, d...)
+
+		if d.HasErrors() {
+			return 0
+		}
+
+		size, err := parseBytes(raw)
+		if err != nil {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  InvalidByteSize,
+				Detail:   fmt.Sprintf("%s must be a valid byte size: %v", name, err),
+				Subject:  attr.Expr.Range().Ptr(),
+				Context:  attr.Range.Ptr(),
+			})
+			return 0
+		}
+
+		return size
+	}
+
+	result.MaxRequestBody = decodeSize("max_request_body", DefaultMaxRequestBody)
+	result.MaxHeaderSize = decodeSize("max_header_size", DefaultMaxHeaderSize)
+
+	if attr, ok := content.Attributes["max_header_count"]; ok {
+		d := gohcl.DecodeExpression(attr.Expr, nil, &result.MaxHeaderCount)
+		diags = append(diags, d...)
+
+		if !d.HasErrors() && result.MaxHeaderCount < 0 {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  InvalidMaxHeaderCount,
+				Detail:   "max_header_count must be non-negative. If not set, max_header_count defaults to 100.",
+				Subject:  attr.Expr.Range().Ptr(),
+				Context:  attr.Range.Ptr(),
+			})
+		}
+
+		if result.MaxHeaderCount == 0 {
+			result.MaxHeaderCount = DefaultMaxHeaderCount
+		}
+	}
+
+	return result, diags
+}
 
 // Limits holds request size limits for a domain to prevent DoS attacks.
 type Limits struct {
 	// MaxRequestBody is the maximum request body size (e.g., "10MB", "1GB").
 	// If empty, defaults to 10MB.
-	MaxRequestBody string `hcl:"max_request_body,optional"`
+	MaxRequestBody int64
 
 	// MaxHeaderSize is the maximum size of headers in bytes (e.g., "1MB").
 	// If empty, defaults to 1MB.
-	MaxHeaderSize string `hcl:"max_header_size,optional"`
+	MaxHeaderSize int64
 
 	// MaxHeaderCount is the maximum number of headers allowed.
 	// If empty or zero, defaults to 100.
-	MaxHeaderCount int `hcl:"max_header_count,optional"`
+	MaxHeaderCount int
+}
+
+func (l Limits) Equals(r Limits) bool {
+	return l.MaxRequestBody == r.MaxRequestBody && l.MaxHeaderSize == r.MaxHeaderSize && l.MaxHeaderCount == r.MaxHeaderCount
+}
+
+func (l Limits) String() string {
+	var sb strings.Builder
+
+	fmt.Fprintf(&sb, "limits:\n- max_request_body: %d\n- max_header_size: %d\n- max_header_count: %d", l.MaxRequestBody, l.MaxHeaderSize, l.MaxHeaderCount)
+
+	return sb.String()
 }
 
 // DefaultLimits returns the default limits for a domain.
 func DefaultLimits() Limits {
 	return Limits{
-		MaxRequestBody: "10MB",
-		MaxHeaderSize:  "1MB",
-		MaxHeaderCount: 100,
+		MaxRequestBody: DefaultMaxRequestBody,
+		MaxHeaderSize:  DefaultMaxHeaderSize,
+		MaxHeaderCount: DefaultMaxHeaderCount,
 	}
 }
 
-// MaxRequestBodyBytes returns the max request body size in bytes.
-func (l Limits) MaxRequestBodyBytes() int64 {
-	if l.MaxRequestBody == "" {
-		return 10 * 1024 * 1024 // 10MB default
-	}
-	bytes, err := parseBytes(l.MaxRequestBody)
+func must[T any](result T, err error) T {
 	if err != nil {
-		return 10 * 1024 * 1024 // 10MB default on error
+		panic(err)
 	}
-	return bytes
-}
-
-// MaxHeaderSizeBytes returns the max header size in bytes.
-func (l Limits) MaxHeaderSizeBytes() int64 {
-	if l.MaxHeaderSize == "" {
-		return 1 * 1024 * 1024 // 1MB default
-	}
-	bytes, err := parseBytes(l.MaxHeaderSize)
-	if err != nil {
-		return 1 * 1024 * 1024 // 1MB default on error
-	}
-	return bytes
-}
-
-// MaxHeaderCountValue returns the max header count.
-func (l Limits) MaxHeaderCountValue() int {
-	if l.MaxHeaderCount <= 0 {
-		return 100 // default
-	}
-	return l.MaxHeaderCount
-}
-
-// Valid validates the limits configuration.
-func (l Limits) Valid() error {
-	var errs []error
-
-	if l.MaxRequestBody != "" {
-		if _, err := parseBytes(l.MaxRequestBody); err != nil {
-			errs = append(errs, fmt.Errorf("%w %q: %w", ErrInvalidMaxRequestBody, l.MaxRequestBody, err))
-		}
-	}
-
-	if l.MaxHeaderSize != "" {
-		if _, err := parseBytes(l.MaxHeaderSize); err != nil {
-			errs = append(errs, fmt.Errorf("%w %q: %w", ErrInvalidMaxHeaderSize, l.MaxHeaderSize, err))
-		}
-	}
-
-	if l.MaxHeaderCount < 0 {
-		errs = append(errs, fmt.Errorf("%w: must be non-negative", ErrInvalidMaxHeaderCount))
-	}
-
-	if len(errs) != 0 {
-		return errors.Join(errs...)
-	}
-
-	return nil
+	return result
 }
 
 // parseBytes parses a byte size string like "10MB" into bytes.

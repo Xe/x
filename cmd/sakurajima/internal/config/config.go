@@ -1,95 +1,130 @@
 package config
 
 import (
-	"errors"
 	"fmt"
-	"net/http"
-	"path/filepath"
+
+	"github.com/hashicorp/hcl/v2"
 )
 
 type Toplevel struct {
-	Bind     Bind      `hcl:"bind,block"`
-	Domains  []Domain  `hcl:"domain,block"`
-	Logging  Logging   `hcl:"logging,block"`
-	Autocert *Autocert `hcl:"autocert,block"`
+	Bind     Bind
+	Domains  []Domain
+	Logging  Logging
+	Autocert *Autocert
 }
 
-type Autocert struct {
-	CacheDir         string `hcl:"cache_dir,optional"`
-	S3Bucket         string `hcl:"s3_bucket,optional"`
-	S3Prefix         string `hcl:"s3_prefix,optional"`
-	Email            string `hcl:"email,optional"`
-	DirectoryURL     string `hcl:"directory_url,optional"`
-	HTTPRedirectCode int    `hcl:"http_redirect_code,optional"`
+var domainHeader = hcl.BlockHeaderSchema{Type: "domain", LabelNames: []string{"name"}}
+
+var toplevelSchema = &hcl.BodySchema{
+	Blocks: []hcl.BlockHeaderSchema{
+		{Type: "bind"},
+		{Type: "logging"},
+		{Type: "autocert"},
+		domainHeader,
+	},
 }
 
-func (a *Autocert) Valid() error {
-	var errs []error
+var fragmentSchema = &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{domainHeader}}
 
-	if (a.CacheDir == "") == (a.S3Bucket == "") {
-		errs = append(errs, errors.New("autocert: set exactly one of cache_dir or s3_bucket"))
-	}
-	if a.CacheDir != "" && !filepath.IsAbs(a.CacheDir) {
-		errs = append(errs, errors.New("autocert: cache_dir must be absolute"))
-	}
-	if a.S3Prefix != "" && a.S3Bucket == "" {
-		errs = append(errs, errors.New("autocert: s3_prefix requires s3_bucket"))
-	}
-	if a.HTTPRedirectCode != 0 {
-		switch a.HTTPRedirectCode {
-		case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
-			// valid
-		default:
-			errs = append(errs, fmt.Errorf("autocert: invalid http_redirect_code %d", a.HTTPRedirectCode))
-		}
-	}
-
-	if len(errs) > 0 {
-		return errors.Join(errs...)
-	}
-
-	return nil
+// snapshotDecoder retains source locations only until validation completes.
+type snapshotDecoder struct {
+	config           Toplevel
+	mainDecoded      bool
+	domainLabels     []hcl.Range
+	autocertRequests []hcl.Range
 }
 
-func (t *Toplevel) Valid() error {
-	var errs []error
-
-	if err := t.Bind.Valid(); err != nil {
-		errs = append(errs, fmt.Errorf("invalid bind block:\n%w", err))
+func (s *snapshotDecoder) decodeToplevel(body hcl.Body, main bool) hcl.Diagnostics {
+	schema := fragmentSchema
+	if main {
+		s.mainDecoded = true
+		schema = toplevelSchema
 	}
-
-	var needsAutocert bool
-	seen := make(map[string]bool)
-	for _, d := range t.Domains {
-		if d.Name == "" {
-			errs = append(errs, ErrInvalidDomainName)
-		} else if seen[d.Name] {
-			errs = append(errs, fmt.Errorf("duplicate domain %q", d.Name))
+	content, diags := body.Content(schema)
+	seen := make(singletons)
+	for _, block := range content.Blocks {
+		if block.Type != "domain" && !seen.accept(block, &diags) {
+			continue
 		}
-		seen[d.Name] = true
-		if err := d.Valid(); err != nil {
-			errs = append(errs, fmt.Errorf("when parsing domain %s: %w", d.Name, err))
-		}
-		if d.TLS.Autocert {
-			needsAutocert = true
-		}
-	}
-
-	if err := t.Logging.Valid(); err != nil {
-		errs = append(errs, fmt.Errorf("invalid logging block:\n%w", err))
-	}
-
-	if needsAutocert && t.Autocert == nil {
-		errs = append(errs, errors.New("autocert block required when tls.autocert is enabled"))
-	} else if t.Autocert != nil {
-		if err := t.Autocert.Valid(); err != nil {
-			errs = append(errs, err)
+		switch block.Type {
+		case "bind":
+			bind, d := decodeBind(block)
+			diags = append(diags, d...)
+			s.config.Bind = bind
+		case "logging":
+			logging, d := decodeLogging(block)
+			diags = append(diags, d...)
+			s.config.Logging = logging
+		case "autocert":
+			auto, d := decodeAutocert(block)
+			diags = append(diags, d...)
+			s.config.Autocert = &auto
+		case "domain":
+			domain, d := s.decodeDomain(block)
+			diags = append(diags, d...)
+			s.config.Domains = append(s.config.Domains, domain)
+			s.domainLabels = append(s.domainLabels, block.LabelRanges[0])
 		}
 	}
-
-	if len(errs) != 0 {
-		return fmt.Errorf("invalid configuration file:\n%w", errors.Join(errs...))
+	if main {
+		for _, name := range []string{"bind", "logging"} {
+			if _, ok := seen[name]; !ok {
+				diags = append(diags, &hcl.Diagnostic{
+					Severity: hcl.DiagError,
+					Summary:  "Missing " + name + " block",
+					Detail:   fmt.Sprintf("The main configuration requires a %s block.", name),
+					Subject:  body.MissingItemRange().Ptr(),
+				})
+			}
+		}
 	}
+	return diags
+}
 
-	return nil
+type singletons map[string]hcl.Range
+
+func (seen singletons) accept(block *hcl.Block, diags *hcl.Diagnostics) bool {
+	if first, ok := seen[block.Type]; ok {
+		*diags = append(*diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  "Duplicate " + block.Type + " block",
+			Detail:   fmt.Sprintf("Only one %s block is allowed. The first was defined at %s.", block.Type, first),
+			Subject:  block.DefRange.Ptr(),
+		})
+		return false
+	}
+	seen[block.Type] = block.DefRange
+	return true
+}
+
+func (s *snapshotDecoder) validateSnapshot() hcl.Diagnostics {
+	var diags hcl.Diagnostics
+	seen := make(map[string]hcl.Range)
+	for i, domain := range s.config.Domains {
+		if domain.Name == "" {
+			continue
+		}
+		label := s.domainLabels[i]
+		if first, ok := seen[domain.Name]; ok {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  "Duplicate domain",
+				Detail:   fmt.Sprintf("Domain %q was first declared at %s.", domain.Name, first),
+				Subject:  label.Ptr(),
+			})
+			continue
+		}
+		seen[domain.Name] = label
+	}
+	if s.mainDecoded && s.config.Autocert == nil {
+		for _, request := range s.autocertRequests {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  "Missing global autocert block",
+				Detail:   "Add an autocert block to the main configuration to enable automatic certificates.",
+				Subject:  request.Ptr(),
+			})
+		}
+	}
+	return diags
 }

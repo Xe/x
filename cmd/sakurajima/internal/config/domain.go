@@ -1,13 +1,13 @@
 package config
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
 	"strings"
-	"time"
 
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/gohcl"
 	"golang.org/x/net/idna"
 )
 
@@ -17,100 +17,147 @@ var (
 	ErrInvalidURL             = errors.New("invalid URL")
 	ErrInvalidURLScheme       = errors.New("URL has invalid scheme")
 	ErrInvalidTimeout         = errors.New("invalid timeout duration")
+
+	InvalidDomainName      = "Invalid domain name"
+	InvalidURL             = "Invalid URL"
+	InvalidTLSVerification = "Invalid TLS verification setting"
+	InvalidMissingTLSBlock = "Missing TLS block"
 )
 
-// Timeouts defines timeout durations for HTTP connections to a backend.
-type Timeouts struct {
-	Dial           string `hcl:"dial,optional"`
-	ResponseHeader string `hcl:"response_header,optional"`
-	Idle           string `hcl:"idle,optional"`
+var domainSchema = &hcl.BodySchema{
+	Attributes: []hcl.AttributeSchema{
+		{Name: "target", Required: true},
+		{Name: "health_target", Required: true},
+		{Name: "insecure_skip_verify"},
+	},
+	Blocks: []hcl.BlockHeaderSchema{
+		{Type: "tls"},
+		{Type: "timeouts"},
+		{Type: "limits"},
+	},
 }
 
-// DefaultTimeouts returns sensible default timeout values.
-func DefaultTimeouts() Timeouts {
-	return Timeouts{
-		Dial:           "5s",
-		ResponseHeader: "10s",
-		Idle:           "90s",
-	}
-}
+func (s *snapshotDecoder) decodeDomain(block *hcl.Block) (Domain, hcl.Diagnostics) {
+	var result Domain
 
-// Parse parses the human-readable timeout strings into time.Duration values.
-func (t *Timeouts) Parse() (dial, responseHeader, idle time.Duration, err error) {
-	def := DefaultTimeouts()
-	if t == nil {
-		t = &def
+	content, diags := block.Body.Content(domainSchema)
+
+	name := block.Labels[0]
+	nameRange := block.LabelRanges[0]
+
+	host, err := idna.Lookup.ToASCII(name)
+	host = strings.TrimSuffix(host, ".")
+
+	if err != nil || host == "" {
+		detail := "The domain name must be non-empty."
+		if err != nil {
+			detail = err.Error()
+		}
+
+		diags = append(diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  InvalidDomainName,
+			Detail:   detail,
+			Subject:  nameRange.Ptr(),
+		})
+	} else {
+		result.Name = host
 	}
-	dial, err = time.ParseDuration(cmp.Or(t.Dial, def.Dial))
-	if err != nil {
-		return 0, 0, 0, fmt.Errorf("invalid dial timeout: %w", err)
+
+	decodeURL := func(name string) (string, bool) {
+		attr, ok := content.Attributes[name]
+		if !ok {
+			return "", false
+		}
+
+		var raw string
+		d := gohcl.DecodeExpression(attr.Expr, nil, &raw)
+		diags = append(diags, d...)
+
+		if d.HasErrors() {
+			return "", false
+		}
+
+		if err := isURLValid(raw); err != nil {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  InvalidURL,
+				Detail:   fmt.Sprintf("Invalid %s: %v", name, err),
+				Subject:  attr.Expr.Range().Ptr(),
+				Context:  attr.Range.Ptr(),
+			})
+			return "", false
+		}
+
+		return raw, true
 	}
-	responseHeader, err = time.ParseDuration(cmp.Or(t.ResponseHeader, def.ResponseHeader))
-	if err != nil {
-		return 0, 0, 0, fmt.Errorf("invalid response_header timeout: %w", err)
+
+	var targetOK bool
+	result.Target, targetOK = decodeURL("target")
+	result.HealthTarget, _ = decodeURL("health_target")
+
+	if attr, ok := content.Attributes["insecure_skip_verify"]; ok {
+		d := gohcl.DecodeExpression(attr.Expr, nil, &result.InsecureSkipVerify)
+		diags = append(diags, d...)
+
+		if !d.HasErrors() && targetOK && result.InsecureSkipVerify {
+			u, err := url.Parse(result.Target)
+			if err == nil && u.Scheme != "https" {
+				diags = append(diags, &hcl.Diagnostic{
+					Severity: hcl.DiagError,
+					Summary:  InvalidTLSVerification,
+					Detail:   "insecure_skip_verify requires an HTTPS target.",
+					Subject:  attr.Range.Ptr(),
+					Context:  hcl.RangeOver(content.Attributes["target"].Range, attr.Range).Ptr(),
+				})
+			}
+		}
 	}
-	idle, err = time.ParseDuration(cmp.Or(t.Idle, def.Idle))
-	if err != nil {
-		return 0, 0, 0, fmt.Errorf("invalid idle timeout: %w", err)
+
+	seen := make(singletons)
+	for _, child := range content.Blocks {
+		if !seen.accept(child, &diags) {
+			continue
+		}
+
+		switch child.Type {
+		case "tls":
+			tlsConfig, d := s.decodeTLS(child)
+			diags = append(diags, d...)
+			result.TLS = tlsConfig
+
+		case "timeouts":
+			timeouts, d := decodeTimeouts(child)
+			diags = append(diags, d...)
+			result.Timeouts = &timeouts
+
+		case "limits":
+			limits, d := decodeLimits(child)
+			diags = append(diags, d...)
+			result.Limits = &limits
+		}
 	}
-	if dial <= 0 || responseHeader <= 0 || idle <= 0 {
-		return 0, 0, 0, errors.New("timeouts must be positive")
+
+	if _, ok := seen["tls"]; !ok {
+		diags = append(diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  InvalidMissingTLSBlock,
+			Detail:   "Each domain requires a tls block.",
+			Subject:  block.Body.MissingItemRange().Ptr(),
+		})
 	}
-	return dial, responseHeader, idle, nil
+
+	return result, diags
 }
 
 type Domain struct {
-	Name               string    `hcl:"name,label"`
-	TLS                TLS       `hcl:"tls,block"`
-	Target             string    `hcl:"target"`
-	InsecureSkipVerify bool      `hcl:"insecure_skip_verify,optional"`
-	HealthTarget       string    `hcl:"health_target"`
-	Timeouts           *Timeouts `hcl:"timeouts,block"`
-	Limits             *Limits   `hcl:"limits,block"`
-}
-
-func (d Domain) Valid() error {
-	var errs []error
-
-	if _, err := idna.Lookup.ToASCII(d.Name); err != nil {
-		errs = append(errs, fmt.Errorf("%w %q: %w", ErrInvalidDomainName, d.Name, err))
-	}
-
-	if err := d.TLS.Valid(); err != nil {
-		errs = append(errs, fmt.Errorf("%w: %w", ErrInvalidDomainTLSConfig, err))
-	}
-
-	if err := isURLValid(d.Target); err != nil {
-		errs = append(errs, fmt.Errorf("target has %w %q: %w", ErrInvalidURL, d.Target, err))
-	}
-
-	if err := isURLValid(d.HealthTarget); err != nil {
-		errs = append(errs, fmt.Errorf("health_target has %w %q: %w", ErrInvalidURL, d.HealthTarget, err))
-	}
-
-	// Validate InsecureSkipVerify is only used with HTTPS targets
-	if d.InsecureSkipVerify {
-		u, err := url.Parse(d.Target)
-		if err == nil && u.Scheme != "https" {
-			errs = append(errs, fmt.Errorf("insecure_skip_verify is only valid for https:// targets, got %s", u.Scheme))
-		}
-	}
-
-	if d.Limits != nil {
-		if err := d.Limits.Valid(); err != nil {
-			errs = append(errs, fmt.Errorf("limits config is invalid: %w", err))
-		}
-	}
-
-	if _, _, _, err := d.Timeouts.Parse(); err != nil {
-		errs = append(errs, fmt.Errorf("%w: %w", ErrInvalidTimeout, err))
-	}
-
-	if len(errs) != 0 {
-		return errors.Join(errs...)
-	}
-
-	return nil
+	Name               string
+	TLS                TLS
+	Target             string
+	InsecureSkipVerify bool
+	HealthTarget       string
+	Timeouts           *Timeouts
+	Limits             *Limits
 }
 
 func isURLValid(input string) error {

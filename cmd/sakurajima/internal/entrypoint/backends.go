@@ -101,8 +101,9 @@ func probeBackend(ctx context.Context, d config.Domain) bool {
 		transport = proxy.Transport
 	case "unix":
 		path := u.Path
+		dialer := &net.Dialer{Timeout: domainTimeouts(d).Dial}
 		transport = newTransport(d, func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", path)
+			return dialer.DialContext(ctx, "unix", path)
 		})
 		u = &url.URL{Scheme: "http", Host: d.Name, Path: "/"}
 	default:

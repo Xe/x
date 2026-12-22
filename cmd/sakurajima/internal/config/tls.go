@@ -2,54 +2,132 @@ package config
 
 import (
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"os"
+
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/gohcl"
 )
 
-var (
-	ErrCantReadTLS       = errors.New("tls: can't read TLS")
-	ErrInvalidTLSKeypair = errors.New("tls: can't parse TLS keypair")
-	ErrCertAndAutocert   = errors.New("tls: both certificate path and autocert cannot be set")
+const (
+	InvalidFilename          = "Invalid filename"
+	InvalidTLSKeypair        = "Invalid TLS keypair"
+	InvalidManualAndAutocert = "Conflicting TLS settings"
+	MissingTLSConfig         = "Missing TLS configuration"
+	MissingTLSAttribute      = "Incomplete TLS keypair"
 )
 
-type TLS struct {
-	Cert     string `hcl:"cert,optional"`
-	Key      string `hcl:"key,optional"`
-	Autocert bool   `hcl:"autocert,optional"`
+var tlsSchema = &hcl.BodySchema{
+	Attributes: []hcl.AttributeSchema{
+		{Name: "cert"},
+		{Name: "key"},
+		{Name: "autocert"},
+	},
 }
 
-func (t TLS) Valid() error {
-	var errs []error
+func (s *snapshotDecoder) decodeTLS(block *hcl.Block) (TLS, hcl.Diagnostics) {
+	var result TLS
 
-	if !t.Autocert && (t.Cert == "" || t.Key == "") {
-		return fmt.Errorf("%w: both cert and key are required", ErrInvalidTLSKeypair)
-	}
-	if (t.Cert != "" || t.Key != "") && t.Autocert {
-		errs = append(errs, ErrCertAndAutocert)
+	content, diags := block.Body.Content(tlsSchema)
+
+	decodeFileExists := func(name string) string {
+		attr, ok := content.Attributes[name]
+		if !ok {
+			return ""
+		}
+
+		var raw string
+		d := gohcl.DecodeExpression(attr.Expr, nil, &raw)
+		diags = append(diags, d...)
+
+		if d.HasErrors() {
+			return ""
+		}
+
+		info, err := os.Stat(raw)
+		if err != nil || !info.Mode().IsRegular() {
+			detail := fmt.Sprintf("%s must point to a regular file.", name)
+			if err != nil {
+				detail = fmt.Sprintf("Cannot access %s file: %v", name, err)
+			}
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  InvalidFilename,
+				Detail:   detail,
+				Subject:  attr.Expr.Range().Ptr(),
+				Context:  attr.Range.Ptr(),
+			})
+			return ""
+		}
+
+		return raw
 	}
 
-	if t.Cert != "" {
-		if _, err := os.Stat(t.Cert); err != nil {
-			errs = append(errs, fmt.Errorf("%w certificate %s: %w", ErrCantReadTLS, t.Cert, err))
+	result.Cert = decodeFileExists("cert")
+	result.Key = decodeFileExists("key")
+
+	if result.Cert != "" && result.Key != "" {
+		if _, err := tls.LoadX509KeyPair(result.Cert, result.Key); err != nil {
+			cert := content.Attributes["cert"]
+			key := content.Attributes["key"]
+
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  InvalidTLSKeypair,
+				Detail:   fmt.Sprintf("TLS error: %v", err),
+				Subject:  hcl.RangeOver(cert.Range, key.Range).Ptr(),
+			})
 		}
 	}
 
-	if t.Key != "" {
-		if _, err := os.Stat(t.Key); err != nil {
-			errs = append(errs, fmt.Errorf("%w key %s: %w", ErrCantReadTLS, t.Key, err))
+	autocert := content.Attributes["autocert"]
+	if autocert != nil {
+		d := gohcl.DecodeExpression(autocert.Expr, nil, &result.Autocert)
+		diags = append(diags, d...)
+		if d.HasErrors() {
+			return result, diags
+		}
+		if result.Autocert {
+			s.autocertRequests = append(s.autocertRequests, autocert.Expr.Range())
 		}
 	}
 
-	if t.Cert != "" && t.Key != "" {
-		if _, err := tls.LoadX509KeyPair(t.Cert, t.Key); err != nil {
-			errs = append(errs, fmt.Errorf("%w (%s, %s): %w", ErrInvalidTLSKeypair, t.Cert, t.Key, err))
+	_, hasCert := content.Attributes["cert"]
+	_, hasKey := content.Attributes["key"]
+
+	switch {
+	case result.Autocert && (hasCert || hasKey):
+		diags = append(diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  InvalidManualAndAutocert,
+			Detail:   "Remove cert and key to use autocert, or disable autocert to supply your own certificate.",
+			Subject:  autocert.Range.Ptr(),
+		})
+	case !result.Autocert && !hasCert && !hasKey:
+		diags = append(diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  MissingTLSConfig,
+			Detail:   "Set autocert = true or provide both cert and key.",
+			Subject:  block.DefRange.Ptr(),
+		})
+	case !result.Autocert && (!hasCert || !hasKey):
+		missing := "key"
+		if !hasCert {
+			missing = "cert"
 		}
+		diags = append(diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  MissingTLSAttribute,
+			Detail:   fmt.Sprintf("A manual TLS keypair requires the missing %q attribute.", missing),
+			Subject:  block.Body.MissingItemRange().Ptr(),
+		})
 	}
 
-	if len(errs) != 0 {
-		return errors.Join(errs...)
-	}
+	return result, diags
+}
 
-	return nil
+type TLS struct {
+	Cert     string
+	Key      string
+	Autocert bool
 }

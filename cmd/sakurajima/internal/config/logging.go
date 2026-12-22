@@ -1,74 +1,88 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 
-	"within.website/x/cmd/sakurajima/internal/logging/expressions"
-)
-
-var (
-	ErrWrongValue          = errors.New("wrong value")
-	ErrFilterDoesntCompile = errors.New("config: filter does not compile")
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/gohcl"
 )
 
 type Logging struct {
-	AccessLog  string `hcl:"access_log"`
-	MaxSizeMB  int    `hcl:"max_size_mb,optional"`
-	MaxAgeDays int    `hcl:"max_age_days,optional"`
-	MaxBackups int    `hcl:"max_backups,optional"`
-	Compress   bool   `hcl:"compress,optional"`
+	AccessLog  string
+	MaxSizeMB  int
+	MaxAgeDays int
+	MaxBackups int
+	Compress   bool
 
-	Filters []Filter `hcl:"filter,block"`
+	Filters []Filter
 }
 
-func (l *Logging) Valid() error {
-	var errs []error
+var loggingSchema = &hcl.BodySchema{
+	Attributes: []hcl.AttributeSchema{
+		{Name: "access_log", Required: true},
+		{Name: "max_size_mb"},
+		{Name: "max_age_days"},
+		{Name: "max_backups"},
+		{Name: "compress"},
+	},
+	Blocks: []hcl.BlockHeaderSchema{
+		{Type: "filter", LabelNames: []string{"name"}},
+	},
+}
 
-	if l.MaxSizeMB < 0 {
-		errs = append(errs, fmt.Errorf("%w: max_size_mb cannot be negative", ErrWrongValue))
-	}
+func decodeLogging(block *hcl.Block) (Logging, hcl.Diagnostics) {
+	var result Logging
+	content, diags := block.Body.Content(loggingSchema)
 
-	if l.MaxSizeMB > 512 {
-		errs = append(errs, fmt.Errorf("%w: max_size_mb cannot be greater than 512 MB as it doesn't make sense to allow a 512 MB log file", ErrWrongValue))
-	}
-
-	if l.MaxAgeDays < 0 {
-		errs = append(errs, fmt.Errorf("%w: max_age_days cannot be negative", ErrWrongValue))
-	}
-
-	if l.MaxBackups < 0 {
-		errs = append(errs, fmt.Errorf("%w: max_backups cannot be negative", ErrWrongValue))
-	}
-
-	for _, filter := range l.Filters {
-		if err := filter.Valid(); err != nil {
-			errs = append(errs, err)
+	decode := func(name string, dst any) *hcl.Attribute {
+		attr := content.Attributes[name]
+		if attr == nil {
+			return nil
 		}
+		d := gohcl.DecodeExpression(attr.Expr, nil, dst)
+		diags = append(diags, d...)
+		if d.HasErrors() {
+			return nil
+		}
+		return attr
 	}
+	decode("access_log", &result.AccessLog)
 
-	if len(errs) != 0 {
-		return errors.Join(errs...)
+	for _, field := range []struct {
+		name string
+		dst  *int
+	}{
+		{"max_size_mb", &result.MaxSizeMB},
+		{"max_age_days", &result.MaxAgeDays},
+		{"max_backups", &result.MaxBackups},
+	} {
+		attr := decode(field.name, field.dst)
+		if attr == nil {
+			continue
+		}
+		var detail string
+		switch {
+		case field.name == "max_size_mb" && (*field.dst < 0 || *field.dst > 512):
+			detail = "max_size_mb must be between 0 and 512 MB, inclusive."
+		case *field.dst < 0:
+			detail = fmt.Sprintf("%s must be non-negative.", field.name)
+		default:
+			continue
+		}
+		diags = append(diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  "Invalid log rotation setting",
+			Detail:   detail,
+			Subject:  attr.Expr.Range().Ptr(),
+			Context:  attr.Range.Ptr(),
+		})
 	}
+	decode("compress", &result.Compress)
 
-	return nil
-}
-
-type Filter struct {
-	Name       string `hcl:"name,label"`
-	Expression string `hcl:"expression"`
-}
-
-func (f Filter) Valid() error {
-	var errs []error
-
-	if err := expressions.TryCompile(f.Expression); err != nil {
-		errs = append(errs, fmt.Errorf("%w: %s Compile(%q): %w", ErrFilterDoesntCompile, f.Name, f.Expression, err))
+	for _, child := range content.Blocks {
+		filter, d := decodeFilter(child)
+		diags = append(diags, d...)
+		result.Filters = append(result.Filters, filter)
 	}
-
-	if len(errs) != 0 {
-		return errors.Join(errs...)
-	}
-
-	return nil
+	return result, diags
 }

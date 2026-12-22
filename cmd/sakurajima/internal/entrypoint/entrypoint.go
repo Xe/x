@@ -15,7 +15,6 @@ import (
 	"golang.org/x/sync/errgroup"
 	healthv1 "google.golang.org/grpc/health/grpc_health_v1"
 	"within.website/x/cmd/sakurajima/internal"
-	"within.website/x/cmd/sakurajima/internal/config"
 )
 
 type Options struct {
@@ -26,7 +25,7 @@ type Options struct {
 func Main(ctx context.Context, opts Options) error {
 	internal.SetHealth("sakurajima", healthv1.HealthCheckResponse_NOT_SERVING)
 
-	cfg, err := config.Load(opts.ConfigFname)
+	cfg, err := loadServiceConfig(opts.ConfigFname, slog.Default())
 	if err != nil {
 		return err
 	}

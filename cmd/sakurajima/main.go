@@ -9,6 +9,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"golang.org/x/term"
+
 	"within.website/x"
 	"within.website/x/cmd/sakurajima/internal/config"
 	"within.website/x/cmd/sakurajima/internal/entrypoint"
@@ -17,7 +19,7 @@ import (
 )
 
 var (
-	configFname = internal.CustomConfigFile("./sakurajima.hcl", "Configuration file (HCL), see docs")
+	configFname = internal.CustomConfigFile("./sakurajima.hcl", "Configuration file (HCL or JSON), see docs")
 	versionFlag = flag.Bool("version", false, "if true, show version information then quit")
 	checkFlag   = flag.Bool("check", false, "validate configuration and exit")
 )
@@ -33,15 +35,19 @@ func main() {
 
 	slog.SetDefault(logging.InitSlog(slogLevel))
 	if *checkFlag {
-		cfg, err := config.Load(*configFname)
-		if err == nil {
-			_, err = entrypoint.NewRouter(cfg, slogLevel)
-		}
-		if err != nil {
+		result := config.Load(*configFname)
+		if err := result.WriteDiagnostics(os.Stderr, term.IsTerminal(int(os.Stderr.Fd()))); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		fmt.Printf("configuration valid (%d domains)\n", len(cfg.Domains))
+		if result.Diagnostics.HasErrors() {
+			os.Exit(1)
+		}
+		if _, err := entrypoint.NewRouter(result.Config, slogLevel); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Printf("configuration valid (%d domains)\n", len(result.Config.Domains))
 		return
 	}
 
