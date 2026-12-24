@@ -223,3 +223,25 @@ func TestLoadFileErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestMigrateJSON(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "site.json")
+	writeConfig(t, p, `{"bind":{"http":":80","https":":443","metrics":":9090"},"logging":{"access_log":"access.log"},"autocert":{"cache_dir":"/tmp/acme"},"domain":{"example.org":{"target":"http://localhost:8080","health_target":"http://localhost:8080/health","tls":{"autocert":true}}}}`)
+	h := strings.TrimSuffix(p, ".json") + ".hcl"
+	if d := Load(p).Diagnostics; d.HasErrors() {
+		t.Fatal(d)
+	}
+	if _, e := os.Stat(h); !os.IsNotExist(e) {
+		t.Fatal("check wrote file")
+	}
+	if d := LoadService(p).Diagnostics; d.HasErrors() {
+		t.Fatal(d)
+	}
+	if _, e := os.Stat(h); e != nil {
+		t.Fatal(e)
+	}
+	writeConfig(t, p, "broken")
+	if d := LoadService(p).Diagnostics; d.HasErrors() {
+		t.Fatal(d)
+	}
+}

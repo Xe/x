@@ -21,7 +21,7 @@ spec:
       securityContext:
         fsGroup: 1000
       volumes:
-        - name: tyson
+        - name: repos
           configMap:
             name: within-website
       containers:
@@ -55,13 +55,13 @@ spec:
             initialDelaySeconds: 3
             periodSeconds: 3
           env:
-            - name: TYSON_CONFIG
-              value: "/etc/within.website/config.ts"
+            - name: REPOS_CONFIG
+              value: "/etc/within.website/config.hcl"
             - name: PORT
               value: "8080"
             - name: SLOG_LEVEL
               value: DEBUG
           volumeMounts:
-            - name: tyson
+            - name: repos
               mountPath: /etc/within.website
               readOnly: true
