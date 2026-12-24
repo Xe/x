@@ -53,7 +53,7 @@ func ParseSet(secretLocation string, set *flag.FlagSet) error {
 			}
 
 			if ferr := f.Value.Set(string(data)); ferr != nil {
-				err = fmt.Errorf("flagfolder: failed to set flag %q in %s with value %q", f.Name, fname, string(data))
+				err = fmt.Errorf("flagfolder: failed to set flag %q in %s", f.Name, fname)
 			}
 		}
 	})

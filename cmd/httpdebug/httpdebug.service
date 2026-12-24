@@ -2,10 +2,10 @@
 Description="http debugger"
 
 [Service]
-ExecStart=/usr/bin/httpdebug
+ExecStart=/usr/bin/httpdebug -config /etc/within.website/x/httpdebug.hcl
 Restart=always
 RestartSec=30s
-EnvironmentFile=/etc/within.website/x/httpdebug.env
+EnvironmentFile=-/etc/within.website/x/httpdebug.env
 LimitNOFILE=infinity
 DynamicUser=true
 

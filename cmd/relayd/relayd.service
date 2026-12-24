@@ -2,10 +2,10 @@
 Description="Xe Iaso's TLS relay daemon"
 
 [Service]
-ExecStart=/usr/bin/relayd
+ExecStart=/usr/bin/relayd -config /etc/within.website/x/relayd.hcl
 Restart=always
 RestartSec=30s
-EnvironmentFile=/etc/within.website/x/relayd.env
+EnvironmentFile=-/etc/within.website/x/relayd.env
 LimitNOFILE=infinity
 DynamicUser=true
 CacheDirectory=relayd

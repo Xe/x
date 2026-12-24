@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	configFname = internal.CustomConfigFile("./sakurajima.hcl", "Configuration file (HCL or JSON), see docs")
+	configFname = internal.CustomConfigFile("./sakurajima.hcl", "Configuration file (native HCL), see docs")
 	versionFlag = flag.Bool("version", false, "if true, show version information then quit")
 	checkFlag   = flag.Bool("check", false, "validate configuration and exit")
 )

@@ -5,13 +5,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"within.website/x/internal/configmigration"
 )
 
 // Provider holds the configuration for a single AI API provider.
 type Provider struct {
-	Name    string `json:"name"`
-	APIKey  string `json:"api_key"`
-	BaseURL string `json:"base_url"`
+	Name    string `json:"name" hcl:"name,label"`
+	APIKey  string `json:"api_key" hcl:"api_key"`
+	BaseURL string `json:"base_url" hcl:"base_url"`
 }
 
 func configPath() (string, error) {
@@ -25,7 +27,7 @@ func configPath() (string, error) {
 		return "", fmt.Errorf("can't create config dir: %w", err)
 	}
 
-	return filepath.Join(dir, "ai-providers.json"), nil
+	return filepath.Join(dir, "ai-providers.hcl"), nil
 }
 
 func loadProviders() ([]Provider, error) {
@@ -34,20 +36,30 @@ func loadProviders() ([]Provider, error) {
 		return nil, err
 	}
 
-	data, err := os.ReadFile(path)
+	_, old := configmigration.Paths(path, ".json")
+	v, err := configmigration.Load(path, old, loadLegacyProviders)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
+	return v.Providers, err
+}
+
+type providerFile struct {
+	Providers []Provider `hcl:"provider,block"`
+}
+
+func loadLegacyProviders(name string, v *providerFile) error {
+	b, err := os.ReadFile(name)
 	if err != nil {
-		return nil, fmt.Errorf("can't read %s: %w", path, err)
+		return err
 	}
-
-	var providers []Provider
-	if err := json.Unmarshal(data, &providers); err != nil {
-		return nil, fmt.Errorf("can't parse %s: %w", path, err)
+	if err := json.Unmarshal(b, &v.Providers); err != nil {
+		return err
 	}
-
-	return providers, nil
+	if len(v.Providers) == 0 {
+		v.Providers = nil
+	}
+	return nil
 }
 
 func saveProviders(providers []Provider) error {
@@ -56,14 +68,5 @@ func saveProviders(providers []Provider) error {
 		return err
 	}
 
-	data, err := json.MarshalIndent(providers, "", "  ")
-	if err != nil {
-		return fmt.Errorf("can't marshal providers: %w", err)
-	}
-
-	if err := os.WriteFile(path, data, 0600); err != nil {
-		return fmt.Errorf("can't write %s: %w", path, err)
-	}
-
-	return nil
+	return configmigration.Write(path, configmigration.Encode(&providerFile{providers}), true)
 }

@@ -2,12 +2,11 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 
-	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclsimple"
-	"github.com/hashicorp/hcl/v2/hclwrite"
 	"github.com/spf13/cobra"
+
+	"within.website/x/internal/configmigration"
 )
 
 type Config struct {
@@ -18,13 +17,9 @@ type Config struct {
 }
 
 func loadConfig(fname string) (*Config, error) {
-	var result Config
-
-	if err := hclsimple.DecodeFile(fname, nil, &result); err != nil {
-		return nil, err
-	}
-
-	return &result, nil
+	path, old := configmigration.Paths(fname, ".json")
+	result, err := configmigration.Load(path, old, func(p string, c *Config) error { return hclsimple.DecodeFile(p, nil, c) })
+	return &result, err
 }
 
 var (
@@ -45,10 +40,8 @@ var (
 				SecretAccessKey: configSaveSecretAccessKey,
 			}
 
-			f := hclwrite.NewEmptyFile()
-			gohcl.EncodeIntoBody(&c, f.Body())
-
-			if err := os.WriteFile(cfgFile, f.Bytes(), 0600); err != nil {
+			path, _ := configmigration.Paths(cfgFile, ".json")
+			if err := configmigration.Write(path, configmigration.Encode(&c), true); err != nil {
 				return fmt.Errorf("writing config to %s: %w", cfgFile, err)
 			}
 
