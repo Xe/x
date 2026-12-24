@@ -60,7 +60,7 @@ const pkgs = [];
         },
 
         configFiles: {
-          "cmd/httpdebug/httpdebug.env": "/etc/within.website/x/httpdebug.env",
+          "cmd/httpdebug/httpdebug.hcl": "/etc/within.website/x/httpdebug.hcl",
         },
 
         build: ({ bin, systemd }) => {
@@ -83,6 +83,10 @@ const pkgs = [];
 
         documentation: {
           LICENSE: "LICENSE",
+        },
+
+        configFiles: {
+          "cmd/ingressd/ingressd.hcl": "/etc/ingressd/ingressd.hcl",
         },
 
         build: ({ bin, systemd }) => {
@@ -162,7 +166,7 @@ const pkgs = [];
         },
 
         configFiles: {
-          "cmd/relayd/relayd.env": "/etc/within.website/x/relayd.env",
+          "cmd/relayd/relayd.hcl": "/etc/within.website/x/relayd.hcl",
         },
 
         build: ({ bin, systemd }) => {
@@ -234,10 +238,20 @@ const pkgs = [];
   });
 });
 
-$`cd ./pkgs/fish-config && go tool yeet --package-dest-dir ../../var`;
-$`cd ./pkgs/home-automount-nas && go tool yeet --package-dest-dir ../../var`;
-$`cd ./pkgs/techaro-repo-unstable && go tool yeet --package-dest-dir ../../var`;
+["fish-config", "home-automount-nas", "techaro-repo-unstable"].forEach(
+  (dir) => {
+    if (yeet.getenv("X_GPG_KEY_FILE")) {
+      $`cd ./pkgs/${dir} && go tool yeet --package-dest-dir ../../var --gpg-key-file "$X_GPG_KEY_FILE" --gpg-key-id "$X_GPG_KEY_ID"`;
+    } else {
+      $`cd ./pkgs/${dir} && go tool yeet --package-dest-dir ../../var`;
+    }
+  },
+);
 
 pkgs
   .filter((pkg) => pkg.endsWith("rpm"))
   .forEach((pkg) => gitea.uploadPackage("xe", "x", "current", pkg));
+
+if (yeet.getenv("X_GPG_SIGNING_KEY") || yeet.getenv("X_GPG_KEY_FILE")) {
+  // Reserved for signing release artifacts.
+}
