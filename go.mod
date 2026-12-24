@@ -15,6 +15,7 @@ require (
 	github.com/NYTimes/gziphandler v1.1.1
 	github.com/a-h/templ v0.3.865
 	github.com/adrg/frontmatter v0.2.0
+	github.com/agext/levenshtein v1.2.1
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.2
 	github.com/bluesky-social/indigo v0.0.0-20240905024844-a4f38639767f
 	github.com/bluesky-social/jetstream v0.0.0-20241022030937-75fdbaa83787
@@ -79,6 +80,7 @@ require (
 	github.com/tmc/scp v0.0.0-20170824174625-f7b48647feef
 	github.com/twitchtv/twirp v8.1.3+incompatible
 	github.com/whyrusleeping/go-did v0.0.0-20230824162731-404d1707d5d6
+	github.com/zclconf/go-cty v1.16.3
 	go.etcd.io/bbolt v1.4.0
 	go.jetpack.io/tyson v0.1.1
 	go4.org v0.0.0-20190313082347-94abd6928b1d
@@ -111,7 +113,6 @@ require (
 	github.com/TecharoHQ/yeet v0.14.0 // indirect
 	github.com/Xe/erofs v0.8.0 // indirect
 	github.com/a-h/parse v0.0.0-20250122154542-74294addb73e // indirect
-	github.com/agext/levenshtein v1.2.1 // indirect
 	github.com/andybalholm/brotli v1.1.1 // indirect
 	github.com/andybalholm/cascadia v1.3.3 // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
@@ -280,7 +281,6 @@ require (
 	github.com/xanzy/ssh-agent v0.3.3 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
-	github.com/zclconf/go-cty v1.16.3 // indirect
 	gitlab.com/digitalxero/go-conventional-commit v1.0.7 // indirect
 	gitlab.com/yawning/secp256k1-voi v0.0.0-20230925100816-f2616030848b // indirect
 	gitlab.com/yawning/tuplehash v0.0.0-20230713102510-df83abbf9a02 // indirect

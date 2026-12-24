@@ -4,12 +4,12 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"os"
+
 	"regexp"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
-	_ "github.com/joho/godotenv/autoload"
+	"within.website/x/internal"
 	"within.website/x/internal/pvfm/bot"
 	"within.website/x/internal/pvfm/commands/source"
 )
@@ -27,14 +27,16 @@ func (a *aerial) Handle(s *discordgo.Session, m *discordgo.MessageCreate) {
 }
 
 var (
-	token             = os.Getenv("TOKEN")
-	youtubeSpamRoomID = os.Getenv("DISCORD_YOUTUBESPAM_ROOMID")
+	token             string
+	youtubeSpamRoomID string
 
 	musicLinkRegex = regexp.MustCompile(`(.*)((http(s?):\/\/(www\.)?soundcloud.com\/.*)|(http(s?):\/\/(www\.)?youtube.com\/.*)|(http(s?):\/\/(www\.)?youtu.be\/.*))(.*)|(.*)http(s?):\/\/(www\.)?mixcloud.com\/.*`)
 )
 
 func main() {
-	flag.Parse()
+	flag.StringVar(&token, "token", "", "Discord token")
+	flag.StringVar(&youtubeSpamRoomID, "discord-youtubespam-roomid", "", "Discord room")
+	internal.HandleStartup()
 	dg, err := discordgo.New("Bot " + token)
 	if err != nil {
 		log.Fatal(err)

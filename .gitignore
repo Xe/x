@@ -44,3 +44,5 @@ node_modules
 
 # agtx task management worktrees
 .agtx
+
+.env.hcl
