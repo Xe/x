@@ -11,6 +11,7 @@ import (
 	"github.com/a-h/templ"
 	"go.jetpack.io/tyson"
 	"within.website/x/internal"
+	"within.website/x/internal/configmigration"
 	"within.website/x/web/vanity"
 	"within.website/x/xess"
 )
@@ -18,15 +19,19 @@ import (
 var (
 	domain      = flag.String("domain", "within.website", "domain this is run on")
 	port        = flag.String("port", "2134", "HTTP port to listen on")
-	tysonConfig = flag.String("tyson-config", "./config.ts", "TySON config file")
+	reposConfig = flag.String("repos-config", "./config.hcl", "repository HCL file")
+	tysonConfig = flag.String("tyson-config", "", "deprecated alias for -repos-config")
 )
 
+type repositoryFile struct {
+	Repos []Repo `hcl:"repo,block"`
+}
 type Repo struct {
-	Kind        string `json:"kind"`
-	Domain      string `json:"domain"`
-	User        string `json:"user"`
-	Repo        string `json:"repo"`
-	Description string `json:"description"`
+	Kind        string `json:"kind" hcl:"kind"`
+	Domain      string `json:"domain" hcl:"domain"`
+	User        string `json:"user" hcl:"user"`
+	Repo        string `json:"repo" hcl:"repo,label"`
+	Description string `json:"description" hcl:"description"`
 }
 
 func (r Repo) URL() string {
@@ -67,10 +72,15 @@ func (r Repo) RegisterHandlers(mux *http.ServeMux, lg *slog.Logger) {
 func main() {
 	internal.HandleStartup()
 
-	lg := slog.Default().With("domain", *domain, "configPath", *tysonConfig)
+	if *tysonConfig != "" && *reposConfig == "./config.hcl" {
+		*reposConfig = *tysonConfig
+	}
+	path, old := configmigration.Paths(*reposConfig, ".ts")
+	lg := slog.Default().With("domain", *domain, "configPath", path)
 
-	var repos []Repo
-	if err := tyson.Unmarshal(*tysonConfig, &repos); err != nil {
+	cfg, err := configmigration.Load(path, old, func(name string, v *repositoryFile) error { return tyson.Unmarshal(name, &v.Repos) })
+	repos := cfg.Repos
+	if err != nil {
 		lg.Error("can't unmarshal config", "err", err)
 		os.Exit(1)
 	}

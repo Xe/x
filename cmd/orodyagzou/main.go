@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/joho/godotenv"
 	"within.website/x/internal"
+	"within.website/x/internal/configmigration"
 	"within.website/x/web/vastai/vastaicli"
 )
 
@@ -36,14 +36,14 @@ func main() {
 	defer cancel()
 
 	if flag.NArg() != 1 {
-		fmt.Println("usage: orodyagzou [flags] <whatever.env>")
+		fmt.Println("usage: orodyagzou [flags] <environment.hcl>")
 		os.Exit(2)
 	}
 
 	fname := flag.Arg(0)
 	slog.Debug("using env file", "fname", fname)
 
-	env, err := godotenv.Read(fname)
+	env, err := configmigration.Env(configmigration.Paths(fname, ".env"))
 	if err != nil {
 		slog.Error("can't read env file", "fname", fname, "err", err)
 		os.Exit(1)

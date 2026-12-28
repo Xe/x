@@ -1,0 +1,23 @@
+.Dd December 24, 2026
+.Dt FLAGHCL 5
+.Os
+.Sh NAME
+.Nm flaghcl
+.Nd configure Go flags with native HCL
+.Sh DESCRIPTION
+The default path is within.website/x/PROGRAM.hcl under the user configuration directory.
+Use -config to select a different path.
+Command line flags override HCL, which overrides mounted secrets, environment variables and defaults.
+.Pp
+Use the flag name without its leading dash.
+Quote durations and custom flag values.
+.Bd -literal -offset indent
+bind = ":8080"
+silent = true
+flags = { "log.level" = "info" }
+.Ed
+.Sh MIGRATION
+If the HCL file is absent, startup imports the matching .config file.
+The original stays in place.
+On read-only mounts conversion runs in memory on each start.
+Use x config migrate FILE to convert a confyg or dotenv file separately.

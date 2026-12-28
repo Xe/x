@@ -3,10 +3,10 @@ Description="Xe Iaso's ingress daemon"
 Requires=tailscaled.service
 
 [Service]
-ExecStart=/usr/bin/ingressd
+ExecStart=/usr/bin/ingressd -config /etc/ingressd/ingressd.hcl
 Restart=always
 RestartSec=30s
-EnvironmentFile=/etc/ingressd/ingressd.env
+EnvironmentFile=-/etc/ingressd/ingressd.env
 LimitNOFILE=infinity
 
 [Install]

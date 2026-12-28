@@ -102,7 +102,7 @@ const usage = `Usage of hlang:
 -O7
       optimize execution by writing the program output in one call
 -config string
-      configuration file, if set (see flagconfyg(4))
+      configuration file, if set (see flaghcl(5))
 -koan
       if true, print the h koan and then exit
 -license

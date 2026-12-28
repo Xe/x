@@ -37,7 +37,7 @@ packages["relayd"][goarch] = sysext.build({
   },
 
   configFiles: {
-    "cmd/relayd/relayd.env": "/etc/within.website/x/relayd.env",
+    "cmd/relayd/relayd.hcl": "/etc/within.website/x/relayd.hcl",
   },
 
   build: ({ bin, systemd }) => {

@@ -53,7 +53,7 @@ func TestInvalidFlagValue(t *testing.T) {
 	s.Int("bar", 0, "")
 	os.Setenv(named(name, "bar"), "a")
 	ensure.Err(t, flagenv.ParseSet(name, s),
-		regexp.MustCompile(`failed to set flag "bar" with value "a"`))
+		regexp.MustCompile(`failed to set flag "bar"$`))
 }
 
 func TestReturnsFirstError(t *testing.T) {
@@ -63,7 +63,7 @@ func TestReturnsFirstError(t *testing.T) {
 	s.Int("bar2", 0, "")
 	os.Setenv(named(name, "bar1"), "a")
 	ensure.Err(t, flagenv.ParseSet(name, s),
-		regexp.MustCompile(`failed to set flag "bar1" with value "a"`))
+		regexp.MustCompile(`failed to set flag "bar1"$`))
 }
 
 func TestExplicitAreIgnored(t *testing.T) {

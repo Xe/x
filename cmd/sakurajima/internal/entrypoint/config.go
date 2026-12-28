@@ -12,7 +12,7 @@ import (
 var errInvalidConfig = errors.New("invalid configuration")
 
 func loadServiceConfig(path string, logger *slog.Logger) (config.Toplevel, error) {
-	result := config.Load(path)
+	result := config.LoadService(path)
 	for _, d := range result.Diagnostics {
 		level := slog.LevelError
 		if d.Severity == hcl.DiagWarning {

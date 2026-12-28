@@ -14,6 +14,9 @@ import (
 // Specify a prefix for environment variables.
 var Prefix = ""
 
+// Aliases supplies fallback environment names for older applications.
+var Aliases = map[string]string{}
+
 func contains(list []*flag.Flag, f *flag.Flag) bool {
 	return slices.Contains(list, f)
 }
@@ -41,9 +44,12 @@ func ParseSet(prefix string, set *flag.FlagSet) error {
 			}
 			name = strings.ToUpper(name)
 			val := os.Getenv(name)
+			if alias := Aliases[f.Name]; val == "" && alias != "" {
+				val = os.Getenv(alias)
+			}
 			if val != "" {
 				if ferr := f.Value.Set(val); ferr != nil {
-					err = fmt.Errorf("failed to set flag %q with value %q", f.Name, val)
+					err = fmt.Errorf("failed to set flag %q", f.Name)
 				}
 			}
 		}

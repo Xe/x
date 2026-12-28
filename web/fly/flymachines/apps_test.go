@@ -6,7 +6,6 @@ import (
 	"os"
 	"testing"
 
-	_ "github.com/joho/godotenv/autoload"
 	"within.website/x/misc/namegen"
 )
 

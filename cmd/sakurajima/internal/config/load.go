@@ -7,10 +7,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclparse"
+	"github.com/hashicorp/hcl/v2/hclwrite"
+
+	"within.website/x/internal/configmigration"
 )
 
 type Result struct {
@@ -26,7 +30,18 @@ func (r Result) WriteDiagnostics(w io.Writer, color bool) error {
 
 // Load reads the main configuration followed by its .d fragments in lexical order.
 // Config is zero on errors. Files remains available for rendering diagnostics.
-func Load(filename string) Result {
+func Load(filename string) Result        { return load(filename, false) }
+func LoadService(filename string) Result { return load(filename, true) }
+func load(filename string, persist bool) Result {
+	var generated []byte
+	native, legacy := configmigration.Paths(filename, ".json")
+	if ext := strings.ToLower(filepath.Ext(filename)); ext == ".json" || ext == ".hcl" {
+		if _, err := os.Lstat(native); !os.IsNotExist(err) {
+			filename = native
+		} else if _, err := os.Stat(legacy); err == nil {
+			filename = legacy
+		}
+	}
 	parser := hclparse.NewParser()
 	var decoder snapshotDecoder
 	var diags hcl.Diagnostics
@@ -57,6 +72,30 @@ func Load(filename string) Result {
 		file, d := parse(src, path)
 		diags = append(diags, d...)
 		if !d.HasErrors() {
+			if ext == ".json" {
+				out := hclwrite.NewEmptyFile()
+				if ds := copyBody(out.Body(), file.Body, toplevelSchema); ds.HasErrors() {
+					diags = append(diags, ds...)
+					return
+				}
+				generated = out.Bytes()
+				converted, ds := parser.ParseHCL(generated, native)
+				if ds.HasErrors() {
+					diags = append(diags, ds...)
+					return
+				}
+				var original snapshotDecoder
+				if ds := original.decodeToplevel(file.Body, true); ds.HasErrors() {
+					diags = append(diags, ds...)
+					return
+				}
+				file = converted
+				diags = append(diags, decoder.decodeToplevel(file.Body, true)...)
+				if !reflect.DeepEqual(original.config, decoder.config) {
+					diags = append(diags, &hcl.Diagnostic{Severity: hcl.DiagError, Summary: "JSON migration changed configuration"})
+				}
+				return
+			}
 			diags = append(diags, decoder.decodeToplevel(file.Body, main)...)
 		}
 	}
@@ -75,6 +114,11 @@ func Load(filename string) Result {
 		}
 	}
 	diags = append(diags, decoder.validateSnapshot()...)
+	if persist && generated != nil && !diags.HasErrors() {
+		if err := configmigration.Publish(native, generated); err != nil {
+			diags = append(diags, &hcl.Diagnostic{Severity: hcl.DiagError, Summary: "Failed to migrate JSON", Detail: err.Error()})
+		}
+	}
 	result := Result{Files: parser.Files(), Diagnostics: diags}
 	if !diags.HasErrors() {
 		result.Config = decoder.config

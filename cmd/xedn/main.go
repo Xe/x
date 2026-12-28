@@ -21,7 +21,9 @@ import (
 	"github.com/sebest/xff"
 	"go.etcd.io/bbolt"
 	"golang.org/x/sync/singleflight"
+
 	"within.website/x/internal"
+	"within.website/x/internal/flagenv"
 	"within.website/x/internal/xesite"
 	"within.website/x/web/fly/flymachines"
 	"within.website/x/web/stablediffusion"
@@ -31,21 +33,13 @@ var (
 	b2Backend             = flag.String("b2-backend", "f001.backblazeb2.com", "Backblaze B2 base host")
 	addr                  = flag.String("addr", ":8080", "server bind address")
 	metricsAddr           = flag.String("metrics-addr", ":8081", "metrics bind address")
-	dir                   = flag.String("dir", envOr("XEDN_STATE", "./var"), "where XeDN should store cached data")
-	staticDir             = flag.String("static-dir", envOr("XEDN_STATIC", "./static"), "where XeDN should look for static assets")
+	dir                   = flag.String("dir", "./var", "where XeDN should store cached data")
+	staticDir             = flag.String("static-dir", "./static", "where XeDN should look for static assets")
 	stableDiffusionServer = flag.String("stable-diffusion-server", "http://xe-automatic1111.internal:8080", "where XeDN should request Stable Diffusion images from (Automatic1111)")
 
 	//go:embed index.html
 	indexHTML []byte
 )
-
-func envOr(name, def string) string {
-	if val, ok := os.LookupEnv(name); ok {
-		return val
-	}
-
-	return def
-}
 
 var (
 	cacheHits   = expvar.NewInt("counter_xedn_cache_hits")
@@ -63,6 +57,8 @@ func init() {
 }
 
 func main() {
+	flagenv.Aliases["dir"] = "XEDN_STATE"
+	flagenv.Aliases["static-dir"] = "XEDN_STATIC"
 	internal.HandleStartup()
 
 	os.MkdirAll(filepath.Join(*dir, "tsnet"), 0700)
