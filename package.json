@@ -36,7 +36,7 @@
     "@semantic-release/release-notes-generator": "^15.0.1",
     "@tailwindcss/cli": "^4.3.5",
     "husky": "^9.1.7",
-    "lint-staged": "^17.7.0",
+    "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
     "semantic-release": "^26.0.3",
     "tailwindcss": "^4.3.0"
