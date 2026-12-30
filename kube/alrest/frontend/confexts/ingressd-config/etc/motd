@@ -2,6 +2,8 @@ ingressd host for the Alrest cluster
 
 Quick commands:
 
-$ doas systemctl status ingressd
-$ doas systemctl restart ingressd
+$ sudo systemctl status ingressd
+$ sudo systemctl restart ingressd
+$ sudo systemctl start hydaelyn-update
+$ sudo systemctl start yeet-sysupdate@ingressd
 

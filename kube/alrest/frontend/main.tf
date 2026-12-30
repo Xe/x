@@ -54,8 +54,7 @@ resource "vultr_instance" "xaela" {
 }
 
 locals {
-  ingressd_confext = "${path.module}/confexts/ingressd-config.raw"
-  ingressd_url     = "https://github.com/Xe/x/releases/download/v1.32.0/ingressd_1.32.0_amd64.raw"
+  ingressd_bootstrap_url = "https://files.xeiaso.net/pkg/sysupdate/stable/verity/bootstrap/ingressd/amd64/ingressd-updates.raw"
 }
 
 resource "terraform_data" "ingressd" {
@@ -66,9 +65,8 @@ resource "terraform_data" "ingressd" {
 
   triggers_replace = [
     each.value.id,
-    filesha256(local.ingressd_confext),
-    local.ingressd_url,
-    tailscale_tailnet_key.enrollment.id,
+    local.ingressd_bootstrap_url,
+    filesha256("./confexts/yeetfile.js"),
   ]
 
   connection {
@@ -79,22 +77,37 @@ resource "terraform_data" "ingressd" {
     timeout = "10m"
   }
 
+  provisioner "local-exec" {
+    command = <<-SH
+      (cd confexts && go run github.com/TecharoHQ/yeet/cmd/yeet@v0.14.0)
+      fsck.erofs ./confexts/var/ingressd-config_1.0.0_all_confext.raw
+    SH
+  }
+
   provisioner "file" {
-    source      = local.ingressd_confext
+    source      = "./confexts/var/ingressd-config_1.0.0_all_confext.raw"
     destination = "ingressd-config.raw"
   }
 
   provisioner "remote-exec" {
     inline = [<<-SH
       set -eu
-      image=$(mktemp)
-      trap 'rm -f "$image"' EXIT
-      curl -fL --retry 3 -o "$image" '${local.ingressd_url}'
-      sudo -n install -D -m 0644 "$image" /var/lib/extensions/ingressd.raw
+      bootstrap=/var/lib/confexts/ingressd-updates.raw
+      if [ ! -s "$bootstrap" ]; then
+        image=$(mktemp)
+        trap 'rm -f "$image"' EXIT
+        curl -fsSL --retry 3 -o "$image" '${local.ingressd_bootstrap_url}'
+        test -s "$image"
+        sudo -n install -D -m 0644 "$image" "$bootstrap.tmp"
+        sudo -n mv "$bootstrap.tmp" "$bootstrap"
+      fi
+
       sudo -n install -D -m 0600 "$HOME/ingressd-config.raw" /var/lib/confexts/ingressd-config.raw
-      rm -f "$HOME/ingressd-config.raw"
-      sudo -n systemd-sysext refresh
-      sudo -n systemd-confext refresh
+      sudo -n systemd-confext refresh --always-refresh=yes
+      sudo -n systemctl daemon-reload
+      sudo -n systemctl start hydaelyn-yeet-timers.service
+      sudo -n systemctl start yeet-sysupdate@ingressd.service
+      sudo -n systemd-sysext refresh --always-refresh=yes
       sudo -n systemctl daemon-reload
       sudo -n systemctl restart ingressd.service
       sudo -n systemctl is-active ingressd.service
@@ -102,4 +115,28 @@ resource "terraform_data" "ingressd" {
     SH
     ]
   }
+
+  # provisioner "file" {
+  #   source      = local.ingressd_confext
+  #   destination = "ingressd-config.raw"
+  # }
+
+  # provisioner "remote-exec" {
+  #   inline = [<<-SH
+  #     set -eu
+  #     image=$(mktemp)
+  #     trap 'rm -f "$image"' EXIT
+  #     curl -fL --retry 3 -o "$image" '${local.ingressd_url}'
+  #     sudo -n install -D -m 0644 "$image" /var/lib/extensions/ingressd.raw
+  #     sudo -n install -D -m 0600 "$HOME/ingressd-config.raw" /var/lib/confexts/ingressd-config.raw
+  #     rm -f "$HOME/ingressd-config.raw"
+  #     sudo -n systemd-sysext refresh
+  #     sudo -n systemd-confext refresh
+  #     sudo -n systemctl daemon-reload
+  #     sudo -n systemctl restart ingressd.service
+  #     sudo -n systemctl is-active ingressd.service
+  #     sudo -n tailscale login --auth-key '${tailscale_tailnet_key.enrollment.key}' --accept-routes
+  #   SH
+  #   ]
+  # }
 }
